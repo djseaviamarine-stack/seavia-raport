@@ -1345,7 +1345,7 @@
     var wa=el("button",{"class":"btn g",type:"button"},"Napisz do TL");
     wa.addEventListener("click",function(){ sendFix(r); });
     var del=el("button",{"class":"btn sm g",type:"button",style:"margin-left:auto"},"Usuń raport");
-    del.addEventListener("click",function(){ if(confirm("Usunąć raport "+r.who+"? (np. gdy przyszła poprawiona wersja)")){ delete st.reports[r.id]; save(); render(); } });
+    del.addEventListener("click",function(){ if(confirm("Usunąć raport "+r.who+"?"+(r.sid?" Zostanie usunięty też w Google (u foremanów i z importu do Excela).":""))){ dropReport(r); save(); render(); } });
     var ed=el("button",{"class":"btn g",type:"button"},"✎ Edytuj");
     ed.addEventListener("click",function(){
       if(r.imported && !confirm("Ten raport jest już w Excelu. Zmiany NIE trafią tam same – trzeba je poprawić ręcznie w Daily Log. Edytować mimo to?")) return;
@@ -1519,7 +1519,9 @@
     if($("hFrom").value && $("hFrom").value<from) from=$("hFrom").value;
     return apiCall({action:"list",from:from,to:to}).then(function(j){
       var n=0;
+      st.gone=st.gone||{};
       j.reports.forEach(function(g){
+        if(g.status==="deleted"||st.gone[g.id]){ Object.keys(st.reports).forEach(function(k){ if(st.reports[k].sid===g.id) delete st.reports[k]; }); return; }
         var r=parseBlock(g.text); if(!r) return;
         var id=hash(r.date+"|"+r.who+"|"+r.rows.map(function(x){return [x.emp,x.task,x.h,x.act].join(",");}).join("|"));
         var cur=null; Object.keys(st.reports).some(function(k){ if(st.reports[k].sid===g.id){ cur=st.reports[k]; return true; } return false; });
@@ -1533,6 +1535,13 @@
       if(n && !quiet) toast("Nowe raporty: "+n);
       render();
     }).catch(function(e){ syncing=false; $("syncInfo").textContent="⚠ brak połączenia"; if(!quiet) toast("Google: "+(e.message||e)); });
+  }
+  function dropReport(r){
+    if(r.sid){
+      st.gone=st.gone||{}; st.gone[r.sid]=1;
+      if(st.api) apiCall({action:"setStatus",id:r.sid,status:"deleted"}).catch(function(e){ toast("Nie usunięto w Google: "+(e.message||e)); });
+    }
+    delete st.reports[r.id];
   }
   function pushStatus(r){
     if(!st.api || !r.sid) return;
@@ -1806,7 +1815,7 @@
   $("delDay").addEventListener("click",function(){
     var reps=dayReports(); if(!reps.length) return;
     if(!confirm("Usunąć wszystkie raporty i zdjęcia z dnia "+$("day").value+"?")) return;
-    reps.forEach(function(r){ delete st.reports[r.id]; });
+    reps.forEach(function(r){ dropReport(r); });
     st.photos=st.photos.filter(function(p){ if(p.date===$("day").value){ dbDel(p.id); return false; } return true; });
     save(); render();
   });
