@@ -1245,7 +1245,8 @@
   var TOOLBOX_H = 0.5;
   var QUICK_HOURS = [9.5, 7, 5, 4.5, 4, 2.5, 1];
 
-  var APP_VERSION = "30.11.2026 11:10";
+  var APP_VERSION = "30.11.2026 11:15";
+  var BUILD_TS = 1796033161630;   // kiedy lista zadań w pliku była aktualna – starsza lista z linku jest ignorowana
   var DATA = JSON.parse(document.getElementById("app-data").textContent);
   var GROUPS = DATA.groups, TASKS = DATA.tasks;
   var PLAN_DATE = "";
@@ -1281,13 +1282,13 @@
         var txt=decodeURIComponent(m[1].replace(/\+/g,"%20")), rows=txt.split(/\r?\n/), head=rows.shift().split("\t"), list=[];
         rows.forEach(function(r){ var f=r.split("\t"); if(f[0]) list.push({id:f[0],name:f[1]||"",deck:f[2]||"",loc:f[3]||"",act:f[4]||"",team:f[5]||"",status:f[6]||"",pct:f[7]||"",pl:f[8]||"",proj:f[9]||""}); });
         if(!list.length) return false;
-        try{ localStorage.setItem(LT, JSON.stringify({date:head[1]||"",tasks:list})); }catch(e){}
+        try{ localStorage.setItem(LT, JSON.stringify({date:head[1]||"",tasks:list,savedAt:Date.now()})); }catch(e){}
         TASKS=list; PLAN_DATE=head[1]||""; return true;
     }catch(e){ return false; }
   }
   (function(){
     if(applyTaskLink(location.hash)){ try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){} }
-    else { try{ var sv=JSON.parse(localStorage.getItem(LT)); if(sv && sv.tasks && sv.tasks.length){ TASKS=sv.tasks; PLAN_DATE=sv.date||""; } }catch(e){} }
+    else { try{ var sv=JSON.parse(localStorage.getItem(LT)); if(sv && sv.tasks && sv.tasks.length && (sv.savedAt||0) > BUILD_TS){ TASKS=sv.tasks; PLAN_DATE=sv.date||""; } }catch(e){} }
   })();
   var LS = "seavia-norway-report-v1";
   var $ = function(id){ return document.getElementById(id); };

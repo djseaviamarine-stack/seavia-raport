@@ -1153,7 +1153,8 @@
   function hash(s){var h=5381; for(var i=0;i<s.length;i++) h=((h<<5)+h+s.charCodeAt(i))|0; return "r"+(h>>>0).toString(36);}
 
   // zadania z linku od PM zapisane przez aplikację foremana (ta sama domena) albo wbudowane
-  try{ var sv=JSON.parse(localStorage.getItem("seavia-norway-tasks-v1")); if(sv&&sv.tasks&&sv.tasks.length) TASKS=sv.tasks; }catch(e){}
+  var BUILD_TS=1796033161630;
+  try{ var sv=JSON.parse(localStorage.getItem("seavia-norway-tasks-v1")); if(sv&&sv.tasks&&sv.tasks.length&&(sv.savedAt||0)>BUILD_TS) TASKS=sv.tasks; }catch(e){}
   function task(id){ for(var i=0;i<TASKS.length;i++) if(TASKS[i].id===id) return TASKS[i]; return null; }
   function tName(id){ var t=task(id); return t ? (t.pl||t.name) : ""; }
   function tProj(id){ var t=task(id); return t ? (t.proj||"") : ""; }
