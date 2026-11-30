@@ -1403,8 +1403,8 @@
   var TOOLBOX_H = 0.5;
   var QUICK_HOURS = [9.5, 7, 5, 4.5, 4, 2.5, 1];
 
-  var APP_VERSION = "30.11.2026 14:35";
-  var BUILD_TS = 1796041646925;   // kiedy lista zadań w pliku była aktualna – starsza lista z linku jest ignorowana
+  var APP_VERSION = "30.11.2026 14:50";
+  var BUILD_TS = 1796041925446;   // kiedy lista zadań w pliku była aktualna – starsza lista z linku jest ignorowana
   var DATA = JSON.parse(document.getElementById("app-data").textContent);
   var GROUPS = DATA.groups, TASKS = DATA.tasks;
   var PLAN_DATE = "";
@@ -1433,6 +1433,8 @@
   function tr(v){ if(LANG!=="pl" || !v) return v||""; return PL_DICT.hasOwnProperty(v) ? PL_DICT[v] : v; }
   function tName(t){ return (LANG==="pl" && t.pl) ? t.pl : t.name; }
   function tDesc(t){ return [tr(t.deck),tr(t.loc),tr(t.act)].filter(Boolean).join(" · "); }
+  var OLD_LINK="";
+  var BUILD_DAY=(function(){ var d=new Date(BUILD_TS||0); return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2); })();
   function applyTaskLink(str){
     var m=String(str||"").match(/[#&]t=([^&\s]*)/);
     if(!m) return false;
@@ -1440,13 +1442,15 @@
         var txt=decodeURIComponent(m[1].replace(/\+/g,"%20")), rows=txt.split(/\r?\n/), head=rows.shift().split("\t"), list=[];
         rows.forEach(function(r){ var f=r.split("\t"); if(f[0]) list.push({id:f[0],name:f[1]||"",deck:f[2]||"",loc:f[3]||"",act:f[4]||"",team:f[5]||"",status:f[6]||"",pct:f[7]||"",pl:f[8]||"",proj:f[9]||"",unit:f[10]||"",plan:f[11]||"",fac:f[12]||""}); });
         if(!list.length) return false;
-        try{ localStorage.setItem(LT, JSON.stringify({date:head[1]||"",tasks:list,savedAt:Date.now()})); }catch(e){}
-        TASKS=list; PLAN_DATE=head[1]||""; return true;
+        var ld=head[1]||"";
+        if(ld && ld<BUILD_DAY){ OLD_LINK=ld; return true; }   // link starszy niż wersja aplikacji – zostaje aktualna lista
+        try{ localStorage.setItem(LT, JSON.stringify({date:ld,tasks:list,savedAt:Date.now()})); }catch(e){}
+        TASKS=list; PLAN_DATE=ld; return true;
     }catch(e){ return false; }
   }
   (function(){
     if(applyTaskLink(location.hash)){ try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){} }
-    else { try{ var sv=JSON.parse(localStorage.getItem(LT)); if(sv && sv.tasks && sv.tasks.length && (sv.savedAt||0) > BUILD_TS){ TASKS=sv.tasks; PLAN_DATE=sv.date||""; } }catch(e){} }
+    else { try{ var sv=JSON.parse(localStorage.getItem(LT)); if(sv && sv.tasks && sv.tasks.length && (sv.savedAt||0) > BUILD_TS && !(sv.date && sv.date<BUILD_DAY)){ TASKS=sv.tasks; PLAN_DATE=sv.date||""; } }catch(e){} }
   })();
   var LS = "seavia-norway-report-v1";
   var $ = function(id){ return document.getElementById(id); };
@@ -1555,6 +1559,7 @@
   }
 
   fillTaskSelect();
+  if(OLD_LINK){ var _ol=OLD_LINK; OLD_LINK=""; setTimeout(function(){ toast("Link z zadaniami z "+_ol+" jest starszy niż aplikacja – zostaje aktualna lista"); },600); }
   rep.value = state.reporter || "";
   $("date").value = state.date || today();
   grp.value = state.group || guessGroup(rep.value) || Object.keys(GROUPS)[0];
@@ -2064,7 +2069,7 @@
   $("pasteLink").addEventListener("click",function(){ var b=$("pasteBox"); b.style.display=b.style.display==="none"?"block":"none"; });
   $("pasteOk").addEventListener("click",function(){
     if(applyCfg($("pasteTxt").value)){ $("pasteTxt").value=""; $("pasteBox").style.display="none"; toast("Połączono z biurem ✓"); applySession(); $("ver").textContent=$("ver").textContent.replace(/ · połączono z biurem ✓$/,"")+" · połączono z biurem ✓"; return; }
-    if(applyTaskLink($("pasteTxt").value)){ $("pasteTxt").value=""; $("pasteBox").style.display="none"; renderToday(); toast("Wczytano zadania: "+TASKS.length); }
+    if(applyTaskLink($("pasteTxt").value)){ $("pasteTxt").value=""; $("pasteBox").style.display="none"; renderToday(); toast(OLD_LINK? "Ten link jest z "+OLD_LINK+" – starszy niż aplikacja, zostaje aktualna lista" : "Wczytano zadania: "+TASKS.length); OLD_LINK=""; }
     else toast("To nie jest link z zadaniami");
   });
 
@@ -2099,7 +2104,7 @@
   }); });
   paintLang();
   window.addEventListener("hashchange",function(){
-    if(applyTaskLink(location.hash)){ try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){} renderToday(); toast("Wczytano zadania: "+TASKS.length); }
+    if(applyTaskLink(location.hash)){ try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){} renderToday(); toast(OLD_LINK? "Ten link jest z "+OLD_LINK+" – starszy niż aplikacja, zostaje aktualna lista" : "Wczytano zadania: "+TASKS.length); OLD_LINK=""; }
   });
 
   // ---------- logowanie ----------
