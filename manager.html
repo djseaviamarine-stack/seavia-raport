@@ -1307,7 +1307,7 @@
   function hash(s){var h=5381; for(var i=0;i<s.length;i++) h=((h<<5)+h+s.charCodeAt(i))|0; return "r"+(h>>>0).toString(36);}
 
   // zadania z linku od PM zapisane przez aplikację foremana (ta sama domena) albo wbudowane
-  var BUILD_TS=1796041925446;
+  var BUILD_TS=1796042699228;
   try{ var sv=JSON.parse(localStorage.getItem("seavia-norway-tasks-v1")); var BD=(function(){ var d=new Date(BUILD_TS||0); return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2); })(); if(sv&&sv.tasks&&sv.tasks.length&&(sv.savedAt||0)>BUILD_TS&&!(sv.date&&sv.date<BD)) TASKS=sv.tasks; }catch(e){}
   function task(id){ for(var i=0;i<TASKS.length;i++) if(TASKS[i].id===id) return TASKS[i]; return null; }
   function tName(id){ var t=task(id); return t ? (t.pl||t.name) : ""; }
@@ -1734,8 +1734,8 @@
     var sel=$("uPerson"); sel.innerHTML=""; sel.appendChild(el("option",{value:""},"— wybierz osobę —"));
     var has={}; USERS.forEach(function(u){ has[u.name.toLowerCase()]=1; });
     allPeople().forEach(function(n){ if(!has[n.toLowerCase()]) sel.appendChild(el("option",{value:n},n+" · "+personRole(n))); });
-    var t=$("uTbl"); t.innerHTML=""; var h=el("tr"); ["Osoba","Login","Rola","Aktywne","Ostatnio","" ].forEach(function(x){ h.appendChild(el("th",null,x)); }); t.appendChild(h);
-    if(!USERS.length){ var e0=el("tr"); e0.appendChild(el("td",{"class":"muted",colspan:"6"},"Brak kont – utwórz je przyciskiem powyżej.")); t.appendChild(e0); }
+    var t=$("uTbl"); t.innerHTML=""; var h=el("tr"); ["Osoba","Login","Rola","Aktywne","Telefon (przypomnienia)","Ostatnio","" ].forEach(function(x){ h.appendChild(el("th",null,x)); }); t.appendChild(h);
+    if(!USERS.length){ var e0=el("tr"); e0.appendChild(el("td",{"class":"muted",colspan:"7"},"Brak kont – utwórz je przyciskiem powyżej.")); t.appendChild(e0); }
     USERS.sort(function(a,b){return a.name<b.name?-1:1;}).forEach(function(u){
       var tr=el("tr"); tr.appendChild(el("td",null,u.name)); tr.appendChild(el("td",null,u.login));
       var rs=el("select",{style:"width:auto;padding:5px 8px"}); ["tl","manager"].forEach(function(r){ rs.appendChild(el("option",{value:r},r)); }); rs.value=u.role;
@@ -1744,6 +1744,10 @@
       var cb=el("input",{type:"checkbox"}); cb.checked=u.active;
       cb.addEventListener("change",function(){ apiCall({action:"users.set",login:u.login,active:cb.checked}).then(function(){ toast(cb.checked?"Konto włączone":"Konto wyłączone"); u.active=cb.checked; }).catch(function(e){ toast(e.message||e); }); });
       var td2=el("td"); td2.appendChild(cb); tr.appendChild(td2);
+      var ph=el("input",{type:"tel",placeholder:"np. 48600111222",style:"width:140px;padding:5px 8px"}); ph.value=u.phone||"";
+      ph.addEventListener("change",function(){ var v=ph.value.replace(/\D/g,""); if(v.length===9) v="48"+v; ph.value=v;
+        apiCall({action:"users.set",login:u.login,phone:v}).then(function(){ u.phone=v; toast(v?"Zapisano numer":"Usunięto numer"); }).catch(function(e){ toast(e.message||e); }); });
+      var td4=el("td"); td4.appendChild(ph); tr.appendChild(td4);
       tr.appendChild(el("td",{"class":"muted"},u.lastUsed? new Date(u.lastUsed).toLocaleString("pl-PL"):"–"));
       var pb=el("button",{"class":"btn sm g",type:"button"},"Nowy PIN");
       pb.addEventListener("click",function(){ if(!confirm("Nadać nowy PIN dla "+u.name+"? Stary przestanie działać.")) return;

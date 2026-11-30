@@ -1182,6 +1182,11 @@
 </header>
 
 <main>
+  <div id="outbox" style="display:none;margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#fff6e0;border:1px solid #f0d48a;font-size:14px">
+    <b id="obTxt"></b>
+    <div class="muted" style="font-size:12px;margin-top:2px">Wyśle się samo, gdy telefon złapie internet. Nie usuwaj aplikacji.</div>
+    <button class="btn ghost" id="obBtn" type="button" style="margin-top:8px;padding:8px">Wyślij teraz</button>
+  </div>
   <section class="card" id="loginCard" style="display:none;box-shadow:0 0 0 2px var(--sea)">
     <h2>Zaloguj się</h2>
     <div class="taskinfo" style="margin:-4px 0 6px">Login i PIN dostajesz od PM. Logujesz się raz – telefon zapamięta.</div>
@@ -1403,8 +1408,8 @@
   var TOOLBOX_H = 0.5;
   var QUICK_HOURS = [9.5, 7, 5, 4.5, 4, 2.5, 1];
 
-  var APP_VERSION = "30.11.2026 14:50";
-  var BUILD_TS = 1796041925446;   // kiedy lista zadań w pliku była aktualna – starsza lista z linku jest ignorowana
+  var APP_VERSION = "30.11.2026 15:00";
+  var BUILD_TS = 1796042699228;   // kiedy lista zadań w pliku była aktualna – starsza lista z linku jest ignorowana
   var DATA = JSON.parse(document.getElementById("app-data").textContent);
   var GROUPS = DATA.groups, TASKS = DATA.tasks;
   var PLAN_DATE = "";
@@ -1909,7 +1914,7 @@
     var sentAt=(state.sent||{})[$("date").value];
     var np2=allPhotos().length;
     $("apiBtn").textContent = "Wyślij do biura" + (np2? " (z "+np2+" zdj.)":"");
-    $("apiInfo").textContent = sentAt ? "✓ Raport z tego dnia wysłano już o "+sentAt+". Wyślij ponownie tylko, jeśli coś poprawiłeś." : "";
+    $("apiInfo").textContent = sentAt==="w kolejce" ? "📥 Raport z tego dnia czeka w telefonie na zasięg – wyśle się sam." : sentAt ? "✓ Raport z tego dnia wysłano już o "+sentAt+". Wyślij ponownie tylko, jeśli coś poprawiłeś." : "";
     $("apiInfo").style.color = "var(--ok)";
     var w=checks();
     $("warnList").innerHTML="";
@@ -2011,6 +2016,51 @@
   // ---------- wysyłka do Google ----------
   $("altToggle").addEventListener("click",function(){ var b=$("altBox"); b.style.display=b.style.display==="none"?"block":"none"; });
   function blobB64(b){ return new Promise(function(res){ var r=new FileReader(); r.onload=function(){ res(String(r.result).split(",")[1]||""); }; r.onerror=function(){res("");}; r.readAsDataURL(b); }); }
+  // ---------- kolejka: raporty wysłane bez zasięgu ----------
+  var OBQ = { busy:false };
+  function obKeys(){ return new Promise(function(res){ if(!PH.db) return res(Object.keys(PH.mem).filter(function(k){return k.indexOf("q:")===0;}).sort());
+    try{ var rq=PH.db.transaction("p").objectStore("p").getAllKeys(); rq.onsuccess=function(){ res((rq.result||[]).filter(function(k){ return String(k).indexOf("q:")===0; }).sort()); }; rq.onerror=function(){ res([]); }; }catch(e){ res([]); } }); }
+  function obAdd(item){ return PH.put("q:"+Date.now(), item).then(function(){ obRender(); try{ navigator.serviceWorker && navigator.serviceWorker.ready.then(function(r){ if(r.sync) r.sync.register("outbox").catch(function(){}); }); }catch(e){} }); }
+  function obRender(){ obKeys().then(function(ks){
+    if(!ks.length){ $("outbox").style.display="none"; return; }
+    Promise.all(ks.map(PH.get)).then(function(items){
+      var d=items.filter(Boolean).map(function(it){ return (it.date||"").split("-").reverse().join("."); });
+      $("obTxt").textContent="📥 "+(ks.length===1?"Raport czeka na wysłanie":ks.length+" raporty czekają na wysłanie")+(d.length?" ("+d.join(", ")+")":"");
+      $("outbox").style.display="block";
+    });
+  }); }
+  function netFetch(u, body){
+    return Promise.race([
+      fetch(u,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body),redirect:"follow"}).then(function(r){ return r.json(); }, function(){ throw {net:true}; }),
+      new Promise(function(_,rej){ setTimeout(function(){ rej({net:true}); },90000); })
+    ]);
+  }
+  function obFlush(manual){
+    if(OBQ.busy || !API) return Promise.resolve();
+    if(navigator.onLine===false){ if(manual) toast("Nadal brak internetu"); return Promise.resolve(); }
+    OBQ.busy=true;
+    return obKeys().then(function(ks){
+      var chain=Promise.resolve(), sent=0, stop=false;
+      ks.forEach(function(k){ chain=chain.then(function(){ if(stop) return; return PH.get(k).then(function(it){
+        if(!it){ PH.del(k); return; }
+        if(SESSION) it.body.auth={login:SESSION.login,pin:SESSION.pin};
+        return netFetch(it.u||API.u, it.body).then(function(j){
+          if(j && j.ok){ PH.del(k); sent++; state.sent=state.sent||{}; var t=new Date(); state.sent[it.date]=("0"+t.getHours()).slice(-2)+":"+("0"+t.getMinutes()).slice(-2); save(); return; }
+          var m=String(j&&j.error||"");
+          if(/Zły login|wyłączone|Zaloguj/i.test(m)){ stop=true; toast("Zaloguj się, żeby wysłać zaległy raport"); showLogin(); return; }
+          stop=true; if(manual) toast("Serwer: "+(m||"błąd"));
+        }, function(){ stop=true; if(manual) toast("Nadal brak połączenia"); });
+      }); }); });
+      return chain.then(function(){ OBQ.busy=false; obRender(); if(sent) toast(sent===1?"✓ Zaległy raport wysłany do biura":"✓ Wysłano zaległe raporty: "+sent); });
+    }).catch(function(){ OBQ.busy=false; });
+  }
+  $("obBtn").addEventListener("click",function(){ obFlush(true); });
+  window.addEventListener("online",function(){ setTimeout(obFlush,1500); });
+  document.addEventListener("visibilitychange",function(){ if(document.visibilityState==="visible") obFlush(); });
+  setInterval(function(){ if($("outbox").style.display!=="none") obFlush(); },60000);
+  try{ navigator.serviceWorker && navigator.serviceWorker.addEventListener("message",function(ev){ if(ev.data&&ev.data.type==="outbox"){ obRender(); if(ev.data.sent) toast("✓ Zaległy raport wysłany do biura"); } }); }catch(e){}
+  setTimeout(function(){ obRender(); obFlush(); },1500);
+
   $("apiBtn").addEventListener("click",function(){
     if(!API) return;
     if(!SESSION){ $("sheet").classList.remove("open"); showLogin(); return; }
@@ -2021,9 +2071,9 @@
     .then(function(photos){
       if(!SESSION) throw new Error("Zaloguj się");
       var body={action:"submit",auth:{login:SESSION.login,pin:SESSION.pin},text:buildReport(),date:$("date").value,who:rep.value,group:grp.value,photos:photos.filter(Boolean)};
-      return fetch(API.u,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body),redirect:"follow"});
+      if(navigator.onLine===false) throw {net:true, body:body};
+      return netFetch(API.u, body).catch(function(e){ if(e&&e.net) e.body=body; throw e; });
     })
-    .then(function(r){ return r.json(); })
     .then(function(j){
       if(!j || !j.ok) throw new Error(j&&j.error || "Błąd serwera");
       var t=new Date(), hm=("0"+t.getHours()).slice(-2)+":"+("0"+t.getMinutes()).slice(-2);
@@ -2033,6 +2083,15 @@
       toast("Wysłano do biura");
     })
     .catch(function(e){
+      if(e && e.net && e.body){
+        var d=$("date").value;
+        return obAdd({u:API.u, body:e.body, date:d, who:rep.value, at:Date.now()}).then(function(){
+          state.sent=state.sent||{}; state.sent[d]="w kolejce"; save();
+          btn.textContent="📥 Zapisano w telefonie"; info.style.color="var(--ok)";
+          info.textContent="Brak zasięgu – raport czeka w telefonie i wyśle się sam, gdy wróci internet (wystarczy otworzyć aplikację). Możesz zamknąć.";
+          toast("Raport w kolejce – wyśle się sam");
+        });
+      }
       btn.disabled=false; btn.textContent="Spróbuj ponownie";
       info.style.color="var(--bad)";
       var msg=String(e&&e.message||"błąd");
