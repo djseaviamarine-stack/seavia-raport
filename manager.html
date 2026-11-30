@@ -1163,6 +1163,11 @@
     </div>
   </section>
 
+  <section class="card" id="actCard" style="display:none">
+    <h2>Ostatnie akcje foremanów <span class="muted" style="font-weight:400;font-size:12px">(maile o tym dostajesz na skrzynkę)</span></h2>
+    <div id="actList" style="font-size:13px"></div>
+  </section>
+
   <section class="card">
     <h2><span id="boardTitle">Status teamów</span></h2>
     <div class="board" id="board"></div>
@@ -1307,7 +1312,7 @@
   function hash(s){var h=5381; for(var i=0;i<s.length;i++) h=((h<<5)+h+s.charCodeAt(i))|0; return "r"+(h>>>0).toString(36);}
 
   // zadania z linku od PM zapisane przez aplikację foremana (ta sama domena) albo wbudowane
-  var BUILD_TS=1796042699228;
+  var BUILD_TS=1796053738764;
   try{ var sv=JSON.parse(localStorage.getItem("seavia-norway-tasks-v1")); var BD=(function(){ var d=new Date(BUILD_TS||0); return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2); })(); if(sv&&sv.tasks&&sv.tasks.length&&(sv.savedAt||0)>BUILD_TS&&!(sv.date&&sv.date<BD)) TASKS=sv.tasks; }catch(e){}
   function task(id){ for(var i=0;i<TASKS.length;i++) if(TASKS[i].id===id) return TASKS[i]; return null; }
   function tName(id){ var t=task(id); return t ? (t.pl||t.name) : ""; }
@@ -1466,7 +1471,7 @@
     var hd=el("div",{"class":"hd"}), l=el("div");
     l.appendChild(el("div",{"class":"who"},(r.group||"?")+" · "+r.who));
     var pp=perPerson(r);
-    l.appendChild(el("div",{"class":"meta"},Object.keys(pp).length+" os. · "+fmtH(total(r))+" h · "+Array.from(new Set(r.rows.map(function(x){return x.task;}))).length+" zadań"+(r.sentBy&&r.sentBy!==r.who?" · wysłał: "+r.sentBy:"")));
+    l.appendChild(el("div",{"class":"meta"},Object.keys(pp).length+" os. · "+fmtH(total(r))+" h · "+Array.from(new Set(r.rows.map(function(x){return x.task;}))).length+" zadań"+(r.sentBy&&r.sentBy!==r.who?" · wysłał: "+r.sentBy:"")+(r.actBy?" · "+(r.status==="ok"?"zatwierdził":r.status==="fix"?"do poprawki –":"zmienił")+" "+firstName(r.actBy)+" "+hmOf(r.actAt):"")));
     hd.appendChild(l);
     var w=warnings(r,all);
     var right=el("div",{style:"text-align:right"});
@@ -1677,13 +1682,31 @@
         if(cur && cur.id!==id && editId!==cur.id){ cur.rows=r.rows; cur.qty=r.extra.qty; cur.mat=r.extra.mat; cur.stop=r.extra.stop; cur.abs=r.extra.abs; cur.edited=/Poprawione w panelu/.test(g.text); }
         if(!cur) cur=st.reports[id];
         if(!cur){ cur=st.reports[id]={id:id,who:r.who,date:r.date,group:g.group||groupOf(r.who),rows:r.rows,mat:r.extra.mat,stop:r.extra.stop,abs:r.extra.abs,qty:r.extra.qty,at:g.received}; n++; }
-        if(!cur.qty) cur.qty=r.extra.qty; cur.sid=g.id; cur.sentBy=g.sentBy||""; cur.status=g.status||"new"; cur.comment=g.comment||""; cur.gphotos=g.photos||[]; cur.imported=!!g.imported;
+        if(!cur.qty) cur.qty=r.extra.qty; cur.sid=g.id; cur.sentBy=g.sentBy||""; cur.status=g.status||"new"; cur.comment=g.comment||""; cur.gphotos=g.photos||[]; cur.imported=!!g.imported; cur.actBy=g.actBy||""; cur.actAt=g.actAt||"";
       });
       save(); syncing=false;
       var t=new Date(); $("syncInfo").textContent="✓ "+("0"+t.getHours()).slice(-2)+":"+("0"+t.getMinutes()).slice(-2);
       if(n && !quiet) toast("Nowe raporty: "+n);
-      render();
+      render(); loadActivity();
     }).catch(function(e){ syncing=false; $("syncInfo").textContent="⚠ brak połączenia"; if(!quiet) toast("Google: "+(e.message||e)); });
+  }
+  var ACT_TXT={open:"👀 otworzył panel",approve:"✓ zatwierdził",fix:"↩ odesłał do poprawki",edit:"✎ poprawił","delete":"✕ usunął",reopen:"↺ cofnął zatwierdzenie",status:"zmienił status"};
+  function hmOf(iso){ var d=new Date(iso); if(isNaN(d)) return ""; return ("0"+d.getDate()).slice(-2)+"."+("0"+(d.getMonth()+1)).slice(-2)+" "+("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2); }
+  function firstName(n){ var p=String(n||"").split(" "); return p[1]||p[0]||""; }
+  function loadActivity(){
+    if(!st.api || st.api.login) { $("actCard").style.display="none"; return; }   // tylko administrator (Dawid)
+    apiCall({action:"activity",limit:12}).then(function(j){
+      var box=$("actList"); box.innerHTML="";
+      if(!j.items||!j.items.length){ $("actCard").style.display="none"; return; }
+      $("actCard").style.display="block";
+      j.items.forEach(function(it){
+        var row=el("div",{style:"padding:4px 0;border-bottom:1px solid var(--line)"});
+        row.appendChild(el("span",{"class":"muted",style:"display:inline-block;width:90px"},hmOf(it.time)));
+        row.appendChild(el("b",null,firstName(it.who)+" "));
+        row.appendChild(document.createTextNode((ACT_TXT[it.action]||it.action)+(it.label?" – "+it.label:"")));
+        box.appendChild(row);
+      });
+    }).catch(function(){});
   }
   function dropReport(r){
     if(r.sid){
