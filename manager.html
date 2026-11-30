@@ -940,7 +940,7 @@
   .btn.ok{background:var(--ok);color:#fff}.btn.bad{background:#fff;color:var(--bad);box-shadow:inset 0 0 0 1.5px var(--bad)}
   .btn.sm{padding:6px 10px;font-size:13px}
   .btn:disabled{opacity:.45}
-  textarea,input[type=text],select{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+  textarea,input[type=text],input[type=password],select{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
   textarea{min-height:110px;resize:vertical;font-size:13px}
   .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
   .muted{color:var(--muted);font-size:13px}
@@ -1112,19 +1112,35 @@
 <div class="tab" id="tab-backup">
   <section class="card">
     <h2>Połączenie z Google</h2>
-    <div class="muted" style="margin-bottom:10px">Adres i hasła ze skryptu Google (instrukcja konfiguracji). Po połączeniu raporty od foremanów pojawiają się tu same, na każdym urządzeniu, a zatwierdzenia zapisują się w Google.</div>
+    <div class="muted" style="margin-bottom:10px">Po połączeniu raporty pojawiają się tu same, na każdym urządzeniu, a zatwierdzenia i poprawki zapisują się w Google. Administrator (Ty) loguje się samym hasłem MANAGER_KEY – login zostaw pusty. Foremani z rolą „manager” logują się swoim loginem i PIN-em.</div>
     <label class="muted">Adres skryptu (Web app URL)</label>
     <input type="text" id="cfgUrl" placeholder="https://script.google.com/macros/s/…/exec">
     <div class="two" style="margin-top:8px">
-      <div><label class="muted">Hasło managera (MANAGER_KEY)</label><input type="text" id="cfgMk" autocomplete="off"></div>
-      <div><label class="muted">Hasło foremanów (FOREMAN_KEY)</label><input type="text" id="cfgFk" autocomplete="off"></div>
+      <div><label class="muted">Login (puste = administrator)</label><input type="text" id="cfgLogin" autocomplete="off" autocapitalize="none"></div>
+      <div><label class="muted">Hasło administratora albo PIN</label><input type="password" id="cfgMk" autocomplete="off"></div>
     </div>
     <div class="row" style="margin-top:10px">
       <button class="btn p" id="cfgSave" type="button">Zapisz i połącz</button>
-      <button class="btn g" id="cfgLink" type="button">Link dla foremanów</button>
+      <button class="btn g" id="cfgLink" type="button">Link do aplikacji dla Team Leaderów</button>
+      <button class="btn sm g" id="cfgOut2" type="button">Wyloguj panel</button>
       <span class="muted" id="cfgInfo"></span>
     </div>
     <textarea id="cfgOut" readonly style="display:none;margin-top:10px;min-height:70px"></textarea>
+  </section>
+  <section class="card" id="usersCard" style="display:none">
+    <h2>Użytkownicy <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">tylko administrator</span></h2>
+    <div class="muted" style="margin-bottom:10px"><b>tl</b> – wysyła raporty z aplikacji · <b>manager</b> – dodatkowo panel: przegląd, zatwierdzanie, edycja. PIN widać tylko raz, przy tworzeniu albo zmianie – od razu go przekaż.</div>
+    <div class="row">
+      <button class="btn p" id="uBulk" type="button">Utwórz konta: wszyscy Team Leaderzy i foremani</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <select id="uPerson" style="max-width:300px"></select>
+      <select id="uRole" style="max-width:150px"><option value="tl">tl</option><option value="manager">manager</option></select>
+      <button class="btn g" id="uAdd" type="button">Dodaj konto</button>
+      <span class="muted" id="uInfo"></span>
+    </div>
+    <div id="uNew" style="margin-top:12px"></div>
+    <table id="uTbl" style="margin-top:12px"></table>
   </section>
   <section class="card">
     <h2>Kopia danych panelu</h2>
@@ -1153,7 +1169,7 @@
   function hash(s){var h=5381; for(var i=0;i<s.length;i++) h=((h<<5)+h+s.charCodeAt(i))|0; return "r"+(h>>>0).toString(36);}
 
   // zadania z linku od PM zapisane przez aplikację foremana (ta sama domena) albo wbudowane
-  var BUILD_TS=1796033161630;
+  var BUILD_TS=1796034382933;
   try{ var sv=JSON.parse(localStorage.getItem("seavia-norway-tasks-v1")); if(sv&&sv.tasks&&sv.tasks.length&&(sv.savedAt||0)>BUILD_TS) TASKS=sv.tasks; }catch(e){}
   function task(id){ for(var i=0;i<TASKS.length;i++) if(TASKS[i].id===id) return TASKS[i]; return null; }
   function tName(id){ var t=task(id); return t ? (t.pl||t.name) : ""; }
@@ -1304,7 +1320,7 @@
     var hd=el("div",{"class":"hd"}), l=el("div");
     l.appendChild(el("div",{"class":"who"},(r.group||"?")+" · "+r.who));
     var pp=perPerson(r);
-    l.appendChild(el("div",{"class":"meta"},Object.keys(pp).length+" os. · "+fmtH(total(r))+" h · "+Array.from(new Set(r.rows.map(function(x){return x.task;}))).length+" zadań"));
+    l.appendChild(el("div",{"class":"meta"},Object.keys(pp).length+" os. · "+fmtH(total(r))+" h · "+Array.from(new Set(r.rows.map(function(x){return x.task;}))).length+" zadań"+(r.sentBy&&r.sentBy!==r.who?" · wysłał: "+r.sentBy:"")));
     hd.appendChild(l);
     var w=warnings(r,all);
     var right=el("div",{style:"text-align:right"});
@@ -1491,7 +1507,7 @@
   // ---------- Google ----------
   st.api=st.api||null;   // {u, mk, fk}
   function apiCall(body){
-    body.key=st.api.mk;
+    if(st.api.login) body.auth={login:st.api.login,pin:st.api.mk}; else body.key=st.api.mk;
     return fetch(st.api.u,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body),redirect:"follow"})
       .then(function(r){ return r.json(); }).then(function(j){ if(!j||!j.ok) throw new Error(j&&j.error||"Błąd"); return j; });
   }
@@ -1510,7 +1526,7 @@
         if(cur && cur.id!==id && editId!==cur.id){ cur.rows=r.rows; cur.mat=r.extra.mat; cur.stop=r.extra.stop; cur.abs=r.extra.abs; cur.edited=/Poprawione w panelu/.test(g.text); }
         if(!cur) cur=st.reports[id];
         if(!cur){ cur=st.reports[id]={id:id,who:r.who,date:r.date,group:g.group||groupOf(r.who),rows:r.rows,mat:r.extra.mat,stop:r.extra.stop,abs:r.extra.abs,at:g.received}; n++; }
-        cur.sid=g.id; cur.status=g.status||"new"; cur.comment=g.comment||""; cur.gphotos=g.photos||[]; cur.imported=!!g.imported;
+        cur.sid=g.id; cur.sentBy=g.sentBy||""; cur.status=g.status||"new"; cur.comment=g.comment||""; cur.gphotos=g.photos||[]; cur.imported=!!g.imported;
       });
       save(); syncing=false;
       var t=new Date(); $("syncInfo").textContent="✓ "+("0"+t.getHours()).slice(-2)+":"+("0"+t.getMinutes()).slice(-2);
@@ -1523,26 +1539,98 @@
     apiCall({action:"setStatus",id:r.sid,status:r.status,comment:r.comment||""}).catch(function(e){ toast("Nie zapisano w Google: "+(e.message||e)); });
   }
   function b64(o){ return btoa(unescape(encodeURIComponent(JSON.stringify(o)))); }
-  function foremanLink(){ return location.href.split("#")[0].replace(/manager\.html.*$/,"")+"#cfg="+encodeURIComponent(b64({u:st.api.u,k:st.api.fk})); }
-  function fillCfg(){ if(st.api){ $("cfgUrl").value=st.api.u; $("cfgMk").value=st.api.mk; $("cfgFk").value=st.api.fk||""; } $("syncBtn").style.display=st.api?"inline-block":"none"; }
+  function foremanLink(){ return location.href.split("#")[0].split("?")[0].replace(/manager\.html$/,"")+"#cfg="+encodeURIComponent(b64({u:st.api.u})); }
+  function fillCfg(){
+    if(st.api){ $("cfgUrl").value=st.api.u; $("cfgLogin").value=st.api.login||""; $("cfgMk").value=st.api.mk; }
+    $("syncBtn").style.display=st.api?"inline-block":"none";
+    $("usersCard").style.display=(st.api&&st.api.role==="admin")?"block":"none";
+    if(st.api&&st.api.role==="admin") loadUsers();
+  }
   $("cfgSave").addEventListener("click",function(){
-    var u=$("cfgUrl").value.trim(), mk=$("cfgMk").value.trim(), fk=$("cfgFk").value.trim();
+    var u=$("cfgUrl").value.trim(), mk=$("cfgMk").value.trim(), lg=$("cfgLogin").value.trim().toLowerCase();
     if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(u)){ $("cfgInfo").textContent="Wklej adres Web app ze skryptu Google (https://script.google.com/…/exec)."; return; }
-    if(!mk){ $("cfgInfo").textContent="Wpisz hasło managera."; return; }
-    st.api={u:u,mk:mk,fk:fk}; $("cfgInfo").textContent="Łączę…";
-    apiCall({action:"ping"}).then(function(j){
-      if(j.role!=="manager") throw new Error("To hasło foremana, nie managera");
-      save(); fillCfg(); $("cfgInfo").textContent="✓ Połączono z Google"; sync();
+    if(!mk){ $("cfgInfo").textContent="Wpisz hasło albo PIN."; return; }
+    st.api={u:u,mk:mk,login:lg}; $("cfgInfo").textContent="Łączę…";
+    apiCall({action:"login"}).then(function(j){
+      if(j.role!=="manager" && j.role!=="admin") throw new Error("To konto Team Leadera – nie ma dostępu do panelu");
+      st.api.role=j.role; st.api.name=j.name;
+      save(); fillCfg(); $("cfgInfo").textContent="✓ Połączono jako "+j.name+(j.role==="admin"?" (administrator)":""); sync();
     }).catch(function(e){ $("cfgInfo").textContent="✗ "+(e.message||e)+" – sprawdź adres i hasło."; st.api=null; save(); fillCfg(); });
   });
   $("cfgLink").addEventListener("click",function(){
     if(!st.api){ $("cfgInfo").textContent="Najpierw połącz z Google."; return; }
-    if(!st.api.fk){ $("cfgInfo").textContent="Wpisz hasło foremanów i kliknij „Zapisz i połącz”."; return; }
     var link=foremanLink(), o=$("cfgOut"); o.style.display="block"; o.value=link; o.select();
     try{ navigator.clipboard.writeText(link); }catch(e){}
-    $("cfgInfo").textContent="Skopiowano. Wyślij ten link foremanom – otwierają go raz w aplikacji.";
+    $("cfgInfo").textContent="Skopiowano. Wyślij ten link Team Leaderom – otwierają go raz, potem logują się swoim loginem i PIN-em.";
   });
   $("syncBtn").addEventListener("click",function(){ sync(); });
+  $("cfgOut2").addEventListener("click",function(){ if(!confirm("Wylogować panel z Google na tym urządzeniu?")) return; st.api=null; save(); $("cfgUrl").value=""; $("cfgLogin").value=""; $("cfgMk").value=""; fillCfg(); $("cfgInfo").textContent="Wylogowano."; });
+
+  // ---------- użytkownicy ----------
+  var USERS=[];
+  function personRole(n){ for(var g in GROUPS) for(var i=0;i<GROUPS[g].length;i++) if(GROUPS[g][i].n===n) return GROUPS[g][i].p; return ""; }
+  function loadUsers(){
+    apiCall({action:"users.list"}).then(function(j){ USERS=j.users||[]; renderUsers(); }).catch(function(e){ $("uInfo").textContent="✗ "+(e.message||e); });
+  }
+  function renderUsers(){
+    var sel=$("uPerson"); sel.innerHTML=""; sel.appendChild(el("option",{value:""},"— wybierz osobę —"));
+    var has={}; USERS.forEach(function(u){ has[u.name.toLowerCase()]=1; });
+    allPeople().forEach(function(n){ if(!has[n.toLowerCase()]) sel.appendChild(el("option",{value:n},n+" · "+personRole(n))); });
+    var t=$("uTbl"); t.innerHTML=""; var h=el("tr"); ["Osoba","Login","Rola","Aktywne","Ostatnio","" ].forEach(function(x){ h.appendChild(el("th",null,x)); }); t.appendChild(h);
+    if(!USERS.length){ var e0=el("tr"); e0.appendChild(el("td",{"class":"muted",colspan:"6"},"Brak kont – utwórz je przyciskiem powyżej.")); t.appendChild(e0); }
+    USERS.sort(function(a,b){return a.name<b.name?-1:1;}).forEach(function(u){
+      var tr=el("tr"); tr.appendChild(el("td",null,u.name)); tr.appendChild(el("td",null,u.login));
+      var rs=el("select",{style:"width:auto;padding:5px 8px"}); ["tl","manager"].forEach(function(r){ rs.appendChild(el("option",{value:r},r)); }); rs.value=u.role;
+      rs.addEventListener("change",function(){ apiCall({action:"users.set",login:u.login,role:rs.value}).then(function(){ toast("Zmieniono rolę"); u.role=rs.value; }).catch(function(e){ toast(e.message||e); }); });
+      var td=el("td"); td.appendChild(rs); tr.appendChild(td);
+      var cb=el("input",{type:"checkbox"}); cb.checked=u.active;
+      cb.addEventListener("change",function(){ apiCall({action:"users.set",login:u.login,active:cb.checked}).then(function(){ toast(cb.checked?"Konto włączone":"Konto wyłączone"); u.active=cb.checked; }).catch(function(e){ toast(e.message||e); }); });
+      var td2=el("td"); td2.appendChild(cb); tr.appendChild(td2);
+      tr.appendChild(el("td",{"class":"muted"},u.lastUsed? new Date(u.lastUsed).toLocaleString("pl-PL"):"–"));
+      var pb=el("button",{"class":"btn sm g",type:"button"},"Nowy PIN");
+      pb.addEventListener("click",function(){ if(!confirm("Nadać nowy PIN dla "+u.name+"? Stary przestanie działać.")) return;
+        apiCall({action:"users.pin",login:u.login}).then(function(j){ showCreated([{name:u.name,login:u.login,pin:j.pin,role:u.role}],"Nowy PIN"); }).catch(function(e){ toast(e.message||e); }); });
+      var td3=el("td"); td3.appendChild(pb); tr.appendChild(td3);
+      t.appendChild(tr);
+    });
+  }
+  function loginMsg(c){
+    var link=foremanLink();
+    return "Cześć! Aplikacja do raportów dziennych – Norway Project:\n"+link+"\n\nLogin: "+c.login+"\nPIN: "+c.pin+
+      "\n\nOtwórz link, zainstaluj aplikację (Dodaj do ekranu głównego) i zaloguj się. PIN-u nie przekazuj nikomu."+(c.role==="manager"?"\nPanel managera: "+link.split("#")[0]+"manager.html":"");
+  }
+  function showCreated(list,title){
+    var box=$("uNew"); box.innerHTML="";
+    var ok=list.filter(function(c){ return c.pin; }), sk=list.filter(function(c){ return c.skipped; });
+    if(!ok.length && !sk.length) return;
+    var w=el("div",{"class":"warn",style:"background:#e5f5ec;border-color:#b9e2c8"});
+    w.appendChild(el("b",{style:"display:block;margin-bottom:6px"},(title||"Nowe konta")+" – zapisz albo wyślij teraz, PIN-ów nie da się później podejrzeć"));
+    ok.forEach(function(c){
+      var r=el("div",{"class":"row",style:"margin:6px 0;gap:8px"});
+      r.appendChild(el("span",{style:"min-width:220px"},c.name)); r.appendChild(el("code",null,c.login+" / "+c.pin));
+      var wa=el("button",{"class":"btn sm g",type:"button"},"WhatsApp"); wa.addEventListener("click",function(){ window.open("https://wa.me/?text="+encodeURIComponent(loginMsg(c)),"_blank"); });
+      var cp=el("button",{"class":"btn sm g",type:"button"},"Kopiuj"); cp.addEventListener("click",function(){ try{ navigator.clipboard.writeText(loginMsg(c)); toast("Skopiowano wiadomość"); }catch(e){} });
+      r.appendChild(wa); r.appendChild(cp); w.appendChild(r);
+    });
+    if(sk.length) w.appendChild(el("div",{"class":"muted",style:"margin-top:6px"},"Pominięto (już mają konto): "+sk.map(function(c){return c.name;}).join(", ")));
+    if(ok.length>1){ var all=el("button",{"class":"btn sm g",type:"button",style:"margin-top:6px"},"Kopiuj wszystkie (lista)");
+      all.addEventListener("click",function(){ try{ navigator.clipboard.writeText(ok.map(function(c){ return c.name+": login "+c.login+", PIN "+c.pin; }).join("\n")); toast("Skopiowano listę"); }catch(e){} }); w.appendChild(all); }
+    box.appendChild(w);
+  }
+  function createUsers(people){
+    $("uInfo").textContent="Tworzę…";
+    apiCall({action:"users.add",people:people}).then(function(j){ $("uInfo").textContent=""; showCreated(j.created); loadUsers(); })
+      .catch(function(e){ $("uInfo").textContent="✗ "+(e.message||e); });
+  }
+  $("uAdd").addEventListener("click",function(){ var n=$("uPerson").value; if(!n){ $("uInfo").textContent="Wybierz osobę."; return; } createUsers([{name:n,role:$("uRole").value}]); });
+  $("uBulk").addEventListener("click",function(){
+    var list=[]; Object.keys(GROUPS).forEach(function(g){ GROUPS[g].forEach(function(p){
+      if(/^Team Leader/i.test(p.p)) list.push({name:p.n,role:"tl"});
+      else if(/^Foreman/i.test(p.p)) list.push({name:p.n,role:"manager"});
+    }); });
+    if(!confirm("Utworzyć konta dla "+list.length+" osób (Team Leaderzy jako tl, foremani jako manager)? Osoby, które już mają konto, zostaną pominięte.")) return;
+    createUsers(list);
+  });
 
   // ---------- zakładki ----------
   var curTab="day";

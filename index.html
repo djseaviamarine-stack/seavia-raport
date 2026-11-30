@@ -1038,12 +1038,23 @@
 <header>
   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
     <div><div class="t">Norway Project · Raport dzienny</div>
-    <div class="s">Noble Claus Bachmann · Seavia</div></div>
+    <div class="s" id="hdrSub">Noble Claus Bachmann · Seavia</div></div>
     <div class="lang" id="lang"><button type="button" data-l="pl">PL</button><button type="button" data-l="en">EN</button></div>
   </div>
 </header>
 
 <main>
+  <section class="card" id="loginCard" style="display:none;box-shadow:0 0 0 2px var(--sea)">
+    <h2>Zaloguj się</h2>
+    <div class="taskinfo" style="margin:-4px 0 6px">Login i PIN dostajesz od PM. Logujesz się raz – telefon zapamięta.</div>
+    <label for="lgLogin">Login</label>
+    <input id="lgLogin" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="np. kolakowski.s">
+    <label for="lgPin">PIN</label>
+    <input id="lgPin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="6 cyfr">
+    <div class="err" id="lgErr"></div>
+    <div style="height:10px"></div>
+    <button class="btn primary" id="lgBtn" type="button">Zaloguj</button>
+  </section>
   <div class="install" id="install">
     <b>Zainstaluj aplikację na telefonie</b>
     <span id="installTxt"></span>
@@ -1245,8 +1256,8 @@
   var TOOLBOX_H = 0.5;
   var QUICK_HOURS = [9.5, 7, 5, 4.5, 4, 2.5, 1];
 
-  var APP_VERSION = "30.11.2026 11:15";
-  var BUILD_TS = 1796033161630;   // kiedy lista zadań w pliku była aktualna – starsza lista z linku jest ignorowana
+  var APP_VERSION = "30.11.2026 12:00";
+  var BUILD_TS = 1796034382933;   // kiedy lista zadań w pliku była aktualna – starsza lista z linku jest ignorowana
   var DATA = JSON.parse(document.getElementById("app-data").textContent);
   var GROUPS = DATA.groups, TASKS = DATA.tasks;
   var PLAN_DATE = "";
@@ -1260,7 +1271,7 @@
     if(!m) return false;
     try{
       var c=JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1])))));
-      if(c && c.u && c.k){ API={u:c.u,k:c.k}; localStorage.setItem("seavia-api",JSON.stringify(API)); return true; }
+      if(c && c.u){ API={u:c.u}; localStorage.setItem("seavia-api",JSON.stringify(API)); return true; }
     }catch(e){}
     return false;
   }
@@ -1679,6 +1690,7 @@
     updatePhBtn();
     $("waBtn").textContent="WhatsApp – Dawid"; var fm=foremanNow(); $("waBtn2").textContent="WhatsApp – "+(fm?fm.short:"Foreman"); $("waBtn2").title=fm?fm.name:"";
     $("apiBox").style.display = API ? "block" : "none";
+    if(API && !SESSION){ $("apiBtn").textContent="Zaloguj się, aby wysłać do biura"; }
     $("altBox").style.display = API ? "none" : "block";
     $("apiBtn").disabled=false;
     var sentAt=(state.sent||{})[$("date").value];
@@ -1788,12 +1800,14 @@
   function blobB64(b){ return new Promise(function(res){ var r=new FileReader(); r.onload=function(){ res(String(r.result).split(",")[1]||""); }; r.onerror=function(){res("");}; r.readAsDataURL(b); }); }
   $("apiBtn").addEventListener("click",function(){
     if(!API) return;
+    if(!SESSION){ $("sheet").classList.remove("open"); showLogin(); return; }
     var btn=$("apiBtn"), info=$("apiInfo");
     btn.disabled=true; btn.textContent="Wysyłam…"; info.style.color="var(--muted)"; info.textContent="Nie zamykaj aplikacji.";
     var list=allPhotos();
     Promise.all(list.map(function(p){ return PH.get(p.id).then(function(b){ return b? blobB64(b).then(function(d){ return {name:p.name,task:p.task,data:d}; }) : null; }); }))
     .then(function(photos){
-      var body={action:"submit",key:API.k,text:buildReport(),date:$("date").value,who:rep.value,group:grp.value,photos:photos.filter(Boolean)};
+      if(!SESSION) throw new Error("Zaloguj się");
+      var body={action:"submit",auth:{login:SESSION.login,pin:SESSION.pin},text:buildReport(),date:$("date").value,who:rep.value,group:grp.value,photos:photos.filter(Boolean)};
       return fetch(API.u,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body),redirect:"follow"});
     })
     .then(function(r){ return r.json(); })
@@ -1808,7 +1822,9 @@
     .catch(function(e){
       btn.disabled=false; btn.textContent="Spróbuj ponownie";
       info.style.color="var(--bad)";
-      info.textContent = (navigator.onLine===false ? "Brak internetu. " : "Nie udało się wysłać ("+(e&&e.message||"błąd")+"). ")+"Spróbuj, gdy złapiesz zasięg, albo wyślij przez WhatsApp poniżej.";
+      var msg=String(e&&e.message||"błąd");
+      if(/Zły login|wyłączone|Zaloguj/i.test(msg)){ logout(); info.textContent=msg+". Zaloguj się ponownie (na górze aplikacji) albo wyślij przez WhatsApp poniżej."; $("altBox").style.display="block"; return; }
+      info.textContent = (navigator.onLine===false ? "Brak internetu. " : "Nie udało się wysłać ("+msg+"). ")+"Spróbuj, gdy złapiesz zasięg, albo wyślij przez WhatsApp poniżej.";
       $("altBox").style.display="block";
     });
   });
@@ -1839,7 +1855,7 @@
   // ---------- wklejanie linku z zadaniami ----------
   $("pasteLink").addEventListener("click",function(){ var b=$("pasteBox"); b.style.display=b.style.display==="none"?"block":"none"; });
   $("pasteOk").addEventListener("click",function(){
-    if(applyCfg($("pasteTxt").value)){ $("pasteTxt").value=""; $("pasteBox").style.display="none"; toast("Połączono z biurem ✓"); $("ver").textContent=$("ver").textContent.replace(/ · połączono z biurem ✓$/,"")+" · połączono z biurem ✓"; return; }
+    if(applyCfg($("pasteTxt").value)){ $("pasteTxt").value=""; $("pasteBox").style.display="none"; toast("Połączono z biurem ✓"); applySession(); $("ver").textContent=$("ver").textContent.replace(/ · połączono z biurem ✓$/,"")+" · połączono z biurem ✓"; return; }
     if(applyTaskLink($("pasteTxt").value)){ $("pasteTxt").value=""; $("pasteBox").style.display="none"; renderToday(); toast("Wczytano zadania: "+TASKS.length); }
     else toast("To nie jest link z zadaniami");
   });
@@ -1878,7 +1894,43 @@
     if(applyTaskLink(location.hash)){ try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){} renderToday(); toast("Wczytano zadania: "+TASKS.length); }
   });
 
-  PH.open().then(function(){ renderPeople(); renderEntries(); markQuick(); });
+  // ---------- logowanie ----------
+  var SESSION=null; try{ SESSION=JSON.parse(localStorage.getItem("seavia-session")||"null"); }catch(e){}
+  function applySession(){
+    if(SESSION){
+      $("loginCard").style.display="none";
+      $("hdrSub").innerHTML=""; $("hdrSub").appendChild(document.createTextNode("Zalogowany: "+SESSION.name+" · "));
+      var lo=el("a",{href:"#",style:"color:#cfe0f2"},"wyloguj"); lo.addEventListener("click",function(ev){ ev.preventDefault(); if(confirm("Wylogować?")){ logout(); } }); $("hdrSub").appendChild(lo);
+      var has=Array.prototype.some.call(rep.options,function(o){ return o.value===SESSION.name; });
+      if(!has) rep.appendChild(el("option",{value:SESSION.name},SESSION.name));
+      rep.value=SESSION.name; rep.disabled=true; state.reporter=SESSION.name;
+      var g=guessGroup(SESSION.name); if(g && !state.group){ grp.value=g; state.group=g; }
+      save(); renderEntries();
+    } else {
+      $("hdrSub").textContent="Noble Claus Bachmann · Seavia"; rep.disabled=false;
+      if(API) showLogin();
+    }
+  }
+  function showLogin(){ $("loginCard").style.display="block"; window.scrollTo({top:0,behavior:"smooth"}); setTimeout(function(){ $("lgLogin").focus(); },300); }
+  function logout(){ SESSION=null; try{ localStorage.removeItem("seavia-session"); }catch(e){} applySession(); }
+  $("lgBtn").addEventListener("click",function(){
+    var login=$("lgLogin").value.trim().toLowerCase(), pin=$("lgPin").value.trim(), err=$("lgErr");
+    if(!login||!pin){ err.textContent="Wpisz login i PIN."; return; }
+    if(!API){ err.textContent="Brak połączenia z biurem – otwórz link od PM."; return; }
+    err.style.color="var(--muted)"; err.textContent="Loguję…"; $("lgBtn").disabled=true;
+    fetch(API.u,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action:"login",auth:{login:login,pin:pin}}),redirect:"follow"})
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        $("lgBtn").disabled=false;
+        if(!j||!j.ok) throw new Error(j&&j.error||"Błąd");
+        SESSION={login:login,pin:pin,name:j.name,role:j.role}; localStorage.setItem("seavia-session",JSON.stringify(SESSION));
+        $("lgPin").value=""; err.textContent=""; applySession(); toast("Zalogowano: "+j.name);
+      })
+      .catch(function(e){ $("lgBtn").disabled=false; err.style.color="var(--bad)"; err.textContent=(navigator.onLine===false?"Brak internetu – zaloguj się, gdy złapiesz zasięg.":String(e.message||e)); });
+  });
+  $("lgPin").addEventListener("keydown",function(ev){ if(ev.key==="Enter") $("lgBtn").click(); });
+
+  PH.open().then(function(){ renderPeople(); renderEntries(); markQuick(); applySession(); });
 })();
 </script>
 </body>
