@@ -1131,6 +1131,10 @@
   .ed td{padding:4px 3px}
   .ed input,.ed select{padding:6px 7px;font-size:13px;border-radius:7px}
   .ed .x{background:none;border:0;color:var(--bad);font-size:18px;cursor:pointer;padding:2px 6px}
+  .bulk{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:#fff7e6;border:1px solid #f1d9a6;border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:13px}
+  .bulk select,.bulk input{padding:6px 7px;font-size:13px;border-radius:7px}
+  .ed tr.sel td{background:#fff3d6}
+  .ed input[type=checkbox]{width:18px;height:18px}
   .edbar{background:#eaf3fb;border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:8px}
   .seg{display:inline-flex;background:var(--chip);border-radius:9px;padding:3px}
   .seg button{border:0;background:none;font:inherit;font-size:13px;font-weight:700;padding:6px 10px;border-radius:7px;cursor:pointer;color:var(--muted)}
@@ -1513,12 +1517,53 @@
   function allPeople(){ var o=[]; Object.keys(GROUPS).forEach(function(g){ GROUPS[g].forEach(function(p){ if(o.indexOf(p.n)<0) o.push(p.n); }); }); return o.sort(); }
   function editor(r){
     var box=el("div");
-    box.appendChild(el("div",{"class":"edbar"},"Edycja raportu · zmień osoby, zadania, godziny · „Zapisz” zapisze też w Google"));
-    var t=el("table",{"class":"ed"}), h=el("tr");
-    ["Osoba","Zadanie","Rodzaj","Godz.","Szczegóły",""].forEach(function(x){ h.appendChild(el("th",null,x)); }); t.appendChild(h);
+    box.appendChild(el("div",{"class":"edbar"},"Edycja raportu · zmień osoby, zadania, godziny · zaznacz kilka wierszy, żeby zmienić je naraz · „Zapisz” zapisze też w Google"));
     var people=allPeople(), tids=TASKS.map(function(x){return x.id;});
+    var nSel=draft.filter(function(x){return x._sel;}).length;
+    // ---- pasek zmian zbiorczych ----
+    var bk=el("div",{"class":"bulk"});
+    bk.appendChild(el("b",null,nSel?("Zaznaczone: "+nSel):"Zaznacz wiersze (☐), aby zmienić kilka naraz"));
+    if(nSel){
+      var bt=el("select"); bt.appendChild(el("option",{value:""},"— zadanie —"));
+      tids.forEach(function(id){ bt.appendChild(el("option",{value:id},id+(tName(id)?" · "+tName(id):""))); }); bt.style.maxWidth="260px";
+      var bh=el("input",{type:"number",step:"0.5",min:"0",max:"24",placeholder:"godz.",style:"width:80px"});
+      var bd=el("input",{type:"text",placeholder:"szczegóły (opcjonalnie)",style:"width:170px"});
+      var ap=el("button",{"class":"btn p sm",type:"button"},"Zmień zaznaczone");
+      ap.addEventListener("click",function(){
+        var nt=bt.value, nh=parseFloat(String(bh.value).replace(",",".")), nd=bd.value.replace(/;/g,",");
+        if(!nt && !(nh>0) && !nd){ toast("Wybierz zadanie, godziny albo wpisz szczegóły"); return; }
+        if(bh.value!=="" && !(nh>0 && nh<=24)){ toast("Godziny 0,5–24"); return; }
+        var k=0, tb=0;
+        draft.forEach(function(x){
+          if(!x._sel) return;
+          if(nt && x.task!==nt){
+            // toolbox tej osoby przy starym zadaniu przechodzi razem z nią
+            if(!/toolbox/i.test(x.act)) draft.forEach(function(y){ if(y!==x && !y._sel && y.emp===x.emp && y.task===x.task && /toolbox/i.test(y.act)){ y.task=nt; tb++; } });
+            x.task=nt;
+          }
+          if(nh>0 && !/toolbox/i.test(x.act)) x.h=nh;
+          if(nd) x.det=nd;
+          k++;
+        });
+        draft.forEach(function(x){ delete x._sel; });
+        render(); toast("Zmieniono "+k+" wierszy"+(tb?" (+ "+tb+" toolbox)":""));
+      });
+      var dl=el("button",{"class":"btn g sm",type:"button"},"Usuń zaznaczone");
+      dl.addEventListener("click",function(){ if(!confirm("Usunąć "+nSel+" zaznaczonych wierszy?")) return; draft=draft.filter(function(x){return !x._sel;}); render(); });
+      var cl=el("button",{"class":"btn g sm",type:"button"},"Odznacz");
+      cl.addEventListener("click",function(){ draft.forEach(function(x){ delete x._sel; }); render(); });
+      [bt,bh,bd,ap,dl,cl].forEach(function(e){ bk.appendChild(e); });
+    }
+    box.appendChild(bk);
+    var t=el("table",{"class":"ed"}), h=el("tr");
+    var all=el("input",{type:"checkbox",title:"Zaznacz wszystkie"}); all.checked=draft.length>0 && nSel===draft.length;
+    all.addEventListener("change",function(){ draft.forEach(function(x){ x._sel=all.checked; }); render(); });
+    var th0=el("th"); th0.appendChild(all); h.appendChild(th0);
+    ["Osoba","Zadanie","Rodzaj","Godz.","Szczegóły",""].forEach(function(x){ h.appendChild(el("th",null,x)); }); t.appendChild(h);
     draft.forEach(function(x,i){
-      var tr=el("tr");
+      var tr=el("tr",x._sel?{"class":"sel"}:null);
+      var cb=el("input",{type:"checkbox"}); cb.checked=!!x._sel;
+      cb.addEventListener("change",function(){ x._sel=cb.checked; render(); });
       var sp=el("select"); (people.indexOf(x.emp)<0?[x.emp]:[]).concat(people).forEach(function(n){ sp.appendChild(el("option",{value:n},n)); }); sp.value=x.emp;
       sp.addEventListener("change",function(){ x.emp=sp.value; });
       var stl=el("select"); (tids.indexOf(x.task)<0?[x.task]:[]).concat(tids).forEach(function(id){ stl.appendChild(el("option",{value:id},id+(tName(id)?" · "+tName(id):""))); }); stl.value=x.task; stl.style.maxWidth="260px";
@@ -1529,7 +1574,7 @@
       hh.addEventListener("input",function(){ x.h=parseFloat(String(hh.value).replace(",","."))||0; });
       var dt=el("input",{type:"text"}); dt.value=x.det||""; dt.addEventListener("input",function(){ x.det=dt.value.replace(/;/g,","); });
       var del=el("button",{"class":"x",type:"button",title:"Usuń wiersz"},"×"); del.addEventListener("click",function(){ draft.splice(i,1); render(); });
-      [sp,stl,kd,hh,dt,del].forEach(function(e){ var td=el("td"); td.appendChild(e); tr.appendChild(td); });
+      [cb,sp,stl,kd,hh,dt,del].forEach(function(e){ var td=el("td"); td.appendChild(e); tr.appendChild(td); });
       t.appendChild(tr);
     });
     box.appendChild(t);
@@ -1542,7 +1587,7 @@
     sv.addEventListener("click",function(){
       var bad=draft.filter(function(x){ return !(x.h>0 && x.h<=24); });
       if(bad.length){ toast("Popraw godziny (0,5–24)"); return; }
-      r.rows=draft.map(function(x){ x.date=r.date; return x; });
+      r.rows=draft.map(function(x){ delete x._sel; x.date=r.date; return x; });
       var t2=new Date(); r.edited=true; r.editedAt=t2.toLocaleString("pl-PL");
       editId=null; save(); render(); toast("Zapisano");
       pushEdit(r);

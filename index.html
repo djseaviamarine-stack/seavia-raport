@@ -1258,7 +1258,7 @@
     <div class="chips" id="others" style="display:none;margin-top:6px"></div>
 
     <label for="hours">Godziny na osobę</label>
-    <input id="hours" type="number" inputmode="decimal" step="0.5" min="0.5" max="24" placeholder="np. 9.5">
+    <input id="hours" type="number" inputmode="decimal" step="0.5" min="0.5" max="24" placeholder="np. 10">
     <div class="quick" id="quickH"></div>
 
     <label for="details">Szczegóły pracy</label>
@@ -1406,9 +1406,9 @@
   function foremanNow(){ var g=String(grp.value||""), r=g.slice(-1); return FOREMEN[r] || null; }
   var RECEIVER_EMAIL = "";          // np. "dawid@firma.pl"
   var TOOLBOX_H = 0.5;
-  var QUICK_HOURS = [9.5, 7, 5, 4.5, 4, 2.5, 1];
+  var QUICK_HOURS = [10, 7, 5, 4.5, 4, 2.5, 1];
 
-  var APP_VERSION = "30.11.2026 17:10";
+  var APP_VERSION = "04.12.2026 07:45";
   var BUILD_TS = 1796053738764;   // kiedy lista zadań w pliku była aktualna – starsza lista z linku jest ignorowana
   var DATA = JSON.parse(document.getElementById("app-data").textContent);
   var GROUPS = DATA.groups, TASKS = DATA.tasks;
