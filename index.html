@@ -1314,6 +1314,10 @@
         </select>
       </div>
     </div>
+    <div id="stopDBox" style="display:none">
+      <label for="stopD">Dlaczego? (idzie do raportu dla klienta – najlepiej po angielsku)</label>
+      <input id="stopD" placeholder="np. Permit for hot work issued at 10:30, area occupied by electricians">
+    </div>
 
     <div class="err" id="err"></div>
     <div style="height:12px"></div>
@@ -1408,7 +1412,7 @@
   var TOOLBOX_H = 0.5;
   var QUICK_HOURS = [10, 7, 5, 4.5, 4, 2.5, 1];
 
-  var APP_VERSION = "04.12.2026 07:45";
+  var APP_VERSION = "04.12.2026 08:30";
   var BUILD_TS = 1796053738764;   // kiedy lista zadań w pliku była aktualna – starsza lista z linku jest ignorowana
   var DATA = JSON.parse(document.getElementById("app-data").textContent);
   var GROUPS = DATA.groups, TASKS = DATA.tasks;
@@ -1491,6 +1495,7 @@
   function load(){ try { return JSON.parse(localStorage.getItem(LS)); } catch(e){ return null; } }
   function save(){ try { localStorage.setItem(LS, JSON.stringify(state)); } catch(e){} }
   function today(){ var d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); }
+  function stopVis(){ var b=document.getElementById("stopDBox"); if(b) b.style.display=(parseFloat(String(document.getElementById("stopH").value).replace(",","."))>0)?"":"none"; }
   function clean(s){ return String(s||"").replace(/[;\r\n\t]+/g," ").replace(/\s+/g," ").trim(); }
   function fmtH(n){ return (Math.round(n*100)/100).toString().replace(".", ","); }
   function el(tag, attrs, text){ var e=document.createElement(tag); if(attrs) for(var k in attrs) e.setAttribute(k, attrs[k]); if(text!=null) e.textContent=text; return e; }
@@ -1707,13 +1712,14 @@
   });
   function markQuick(){ var v=parseFloat(String($("hours").value).replace(",",".")); Array.prototype.forEach.call($("quickH").children,function(b){ b.classList.toggle("on", parseFloat(b.textContent.replace(",","."))===v); }); }
   $("hours").addEventListener("input",markQuick);
+  $("stopH").addEventListener("input",stopVis);
 
   // ---------- add / edit ----------
   function resetForm(){
     if(editIdx<0) formPhotos.forEach(function(id){ if(!usedPhoto(id)) PH.del(id); });
     formPhotos=[]; renderFormPhotos();
     selected=[]; tsel.value=""; picked=""; $("deckBox").style.display="none"; $("taskCustom").value=""; $("taskCustom").style.display="none";
-    $("hours").value=""; $("details").value=""; $("status").value=""; $("pct").value=""; $("qty").value=""; $("qtyBox").style.display="none"; $("notes").value=""; $("mat").value=""; $("stopH").value=""; $("stopR").value="";
+    $("hours").value=""; $("details").value=""; $("status").value=""; $("pct").value=""; $("qty").value=""; $("qtyBox").style.display="none"; $("notes").value=""; $("mat").value=""; $("stopH").value=""; $("stopR").value=""; $("stopD").value=""; stopVis();
     $("err").textContent=""; editIdx=-1; $("addBtn").textContent="Dodaj wpis"; $("cancelBtn").style.display="none"; $("formTitle").textContent="2 · Dodaj wpis";
     renderTaskInfo(); renderPeople(); markQuick();
   }
@@ -1735,8 +1741,9 @@
     if(tq && tq.unit && $("qty").value!==""){ qty=parseFloat(String($("qty").value).replace(",",".")); if(!(qty>=0 && qty<=100000)){ err.textContent="Zrobione dziś: wpisz liczbę."; return; } }
     var e = { qty:qty, task:tid, people:selected.slice(), hours:h,
               details:clean($("details").value), status:$("status").value, pct:pct, notes:clean($("notes").value), photos:formPhotos.slice(),
-              mat:clean($("mat").value), stopH:parseFloat(String($("stopH").value).replace(",","."))||0, stopR:$("stopR").value };
+              mat:clean($("mat").value), stopH:parseFloat(String($("stopH").value).replace(",","."))||0, stopR:$("stopR").value, stopD:clean($("stopD").value) };
     if(e.stopH>0 && !e.stopR){ err.textContent="Podaj powód postoju."; return; }
+    if(e.stopH>0 && e.stopD.length<5){ err.textContent="Napisz dlaczego był postój (np. na co czekaliście i do której)."; return; }
     if(editIdx>=0){ (state.entries[editIdx].photos||[]).forEach(function(id){ if(e.photos.indexOf(id)<0) PH.del(id); }); }
     if(editIdx>=0){ state.entries[editIdx]=e; toast("Zapisano zmiany"); }
     else { state.entries.push(e); toast("Dodano wpis"); }
@@ -1749,7 +1756,7 @@
     setTask(e.task);
     formPhotos=(e.photos||[]).slice(); renderFormPhotos();
     selected=e.people.slice(); $("hours").value=e.hours;
-    $("details").value=e.details; $("status").value=e.status||""; $("pct").value=e.pct===""?"":e.pct; $("qty").value=(e.qty===""||e.qty==null)?"":e.qty; $("notes").value=e.notes||""; $("mat").value=e.mat||""; $("stopH").value=e.stopH||""; $("stopR").value=e.stopR||"";
+    $("details").value=e.details; $("status").value=e.status||""; $("pct").value=e.pct===""?"":e.pct; $("qty").value=(e.qty===""||e.qty==null)?"":e.qty; $("notes").value=e.notes||""; $("mat").value=e.mat||""; $("stopH").value=e.stopH||""; $("stopR").value=e.stopR||""; $("stopD").value=e.stopD||""; stopVis();
     $("addBtn").textContent="Zapisz zmiany"; $("cancelBtn").style.display="block"; $("formTitle").textContent="2 · Edytuj wpis";
     renderTaskInfo(); renderPeople(); markQuick();
     window.scrollTo({top: $("form").offsetTop-70, behavior:"smooth"});
@@ -1766,7 +1773,7 @@
       top.appendChild(left);
       top.appendChild(el("div",{"class":"h"}, e.people.length+" × "+fmtH(e.hours)+" h"));
       d.appendChild(top);
-      var meta=[]; if(e.status) meta.push(e.status); if(e.pct!=="") meta.push(e.pct+"%"); if(e.qty!==""&&e.qty!=null&&t&&t.unit) meta.push("Zrobione: "+fmtQ(e.qty)+" "+unitPL(t.unit)); if(e.details) meta.push(e.details); if(e.notes) meta.push("Uwagi: "+e.notes); if(e.mat) meta.push("Materiały: "+e.mat); if(e.stopH) meta.push("Postój: "+fmtH(e.stopH)+" h ("+e.stopR+")");
+      var meta=[]; if(e.status) meta.push(e.status); if(e.pct!=="") meta.push(e.pct+"%"); if(e.qty!==""&&e.qty!=null&&t&&t.unit) meta.push("Zrobione: "+fmtQ(e.qty)+" "+unitPL(t.unit)); if(e.details) meta.push(e.details); if(e.notes) meta.push("Uwagi: "+e.notes); if(e.mat) meta.push("Materiały: "+e.mat); if(e.stopH) meta.push("Postój: "+fmtH(e.stopH)+" h ("+e.stopR+(e.stopD?" – "+e.stopD:"")+")");
       if(meta.length) d.appendChild(el("div",{"class":"meta"},meta.join(" · ")));
       d.appendChild(el("div",{"class":"ppl"},e.people.join(", ")));
       if(e.photos && e.photos.length){
@@ -1823,7 +1830,7 @@
   }
   $("repeatBtn").addEventListener("click",function(){
     var pv=state.prev; if(!pv) return;
-    state.entries=pv.entries.map(function(e){ return {task:e.task,people:e.people.slice(),hours:e.hours,details:e.details||"",status:"",pct:"",qty:"",notes:"",photos:[],mat:"",stopH:0,stopR:""}; });
+    state.entries=pv.entries.map(function(e){ return {task:e.task,people:e.people.slice(),hours:e.hours,details:e.details||"",status:"",pct:"",qty:"",notes:"",photos:[],mat:"",stopH:0,stopR:"",stopD:""}; });
     save(); renderEntries(); toast("Skopiowano – popraw godziny i ludzi");
   });
   function plOs(n){ return n+(n===1?" osoba":(n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?" osoby":" osób")); }
@@ -1889,7 +1896,7 @@
     qord.forEach(function(k){ lines.push("#QTY;"+k+";"+(Math.round(qsum[k]*100)/100)+";"+clean(taskById(k).unit)); });
     state.entries.forEach(function(e){
       if(e.mat) lines.push("#MAT;"+e.task+";"+clean(e.mat));
-      if(e.stopH>0) lines.push("#STOP;"+e.task+";"+e.stopH+";"+e.people.length+";"+clean(e.stopR));
+      if(e.stopH>0) lines.push("#STOP;"+e.task+";"+e.stopH+";"+e.people.length+";"+clean(e.stopR)+";"+clean(e.stopD||""));
     });
     absentNow().forEach(function(n){ lines.push("#ABS;"+n+";"+state.absent[n]); });
     lines.push("#END");
