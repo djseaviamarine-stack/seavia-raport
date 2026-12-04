@@ -1199,11 +1199,12 @@
     </div>
   </section>
 
-  <section class="card">
+  <section class="card" id="pdfCard" style="display:none">
     <h2>Raport dla klienta (PDF)</h2>
     <div class="muted" style="margin-bottom:8px">Raport po angielsku dla CS Accommodation: dzienny z wybranego dnia albo tygodniowy (pon–niedz tygodnia, w którym jest wybrany dzień). Otworzy się okno druku – wybierz „Zapisz jako PDF”.</div>
     <div class="row">
       <span class="seg" id="pdfKind"><button data-k="day" class="on" type="button">Dzienny</button><button data-k="week" type="button">Tygodniowy</button></span>
+      <span class="seg" id="pdfRot"><button data-r="" class="on" type="button">Wszyscy</button><button data-r="A" type="button">Rotacja A</button><button data-r="B" type="button">Rotacja B</button></span>
       <label class="row" style="gap:6px"><input type="checkbox" id="pdfOk" checked> tylko zatwierdzone raporty</label>
       <label class="row" style="gap:6px"><input type="checkbox" id="pdfPh" checked> ze zdjęciami</label>
       <button class="btn p" id="pdfBtn" type="button">Utwórz PDF</button>
@@ -1771,6 +1772,7 @@
     if(st.api){ $("cfgUrl").value=st.api.u; $("cfgLogin").value=st.api.login||""; $("cfgMk").value=st.api.mk; }
     $("syncBtn").style.display=st.api?"inline-block":"none";
     $("usersCard").style.display=(st.api&&st.api.role==="admin")?"block":"none";
+    $("pdfCard").style.display=isAdmin()?"block":"none";
     if(st.api&&st.api.role==="admin") loadUsers();
   }
   $("cfgSave").addEventListener("click",function(){
@@ -1972,10 +1974,25 @@
   Array.prototype.forEach.call(document.querySelectorAll("#pdfKind button"),function(b){ b.addEventListener("click",function(){
     pdfKind=b.getAttribute("data-k"); Array.prototype.forEach.call(document.querySelectorAll("#pdfKind button"),function(x){ x.classList.toggle("on",x===b); });
   }); });
+  var pdfRot="";
+  Array.prototype.forEach.call(document.querySelectorAll("#pdfRot button"),function(b){ b.addEventListener("click",function(){
+    pdfRot=b.getAttribute("data-r"); Array.prototype.forEach.call(document.querySelectorAll("#pdfRot button"),function(x){ x.classList.toggle("on",x===b); });
+  }); });
+  // rotacja raportu: z teamu TL ("Team 3 A" -> A), a jak brak – większość ludzi w raporcie
+  function repRot(r){
+    var g=String(r.group||groupOf(r.who)||""), m=g.match(/\b([AB])$/); if(m) return m[1];
+    var c={A:0,B:0}; (r.rows||[]).forEach(function(x){ var mm=String(groupOf(x.emp)||"").match(/\b([AB])$/); if(mm) c[mm[1]]++; });
+    return c.A>c.B?"A":c.B>c.A?"B":"";
+  }
+  // raport dla klienta: tylko administrator (logowanie samym hasłem, bez loginu) – foremani (Przemek, Jarek) go nie widzą
+  function isAdmin(){ return !!(st.api && !st.api.login); }
+  function rotOk(r){ return !pdfRot || repRot(r)===pdfRot; }
+  function rotTxt(){ return pdfRot? " · Rotation "+pdfRot : ""; }
   $("pdfBtn").addEventListener("click",function(){
+    if(!isAdmin()){ toast("Raport dla klienta – tylko administrator"); return; }
     if(pdfKind==="week"){ weeklyPdf(); return; }
-    var day=$("day").value, reps=dayReports().filter(function(r){ return !$("pdfOk").checked || r.status==="ok"; });
-    if(!reps.length){ toast($("pdfOk").checked?"Brak zatwierdzonych raportów z tego dnia":"Brak raportów z tego dnia"); return; }
+    var day=$("day").value, reps=dayReports().filter(function(r){ return (!$("pdfOk").checked || r.status==="ok") && rotOk(r); });
+    if(!reps.length){ toast(($("pdfOk").checked?"Brak zatwierdzonych raportów z tego dnia":"Brak raportów z tego dnia")+(pdfRot?" dla rotacji "+pdfRot:"")); return; }
     var w=window.open("","_blank"); if(!w){ toast("Zezwól na wyskakujące okna"); return; }
     var T={}, order=[], ppl={}, tot=0;
     reps.forEach(function(r){ r.rows.forEach(function(x){ if(/toolbox/i.test(x.act)) return;
@@ -1986,13 +2003,13 @@
     var sAgg=stopAgg(reps);
     var rowsH=order.map(function(id){ var t=task(id)||{}, q=T[id];
       return "<tr><td><b>"+esc(id)+"</b></td><td>"+esc(t.name||"")+"</td><td>"+esc([t.deck,t.loc].filter(Boolean).join(" / "))+"</td><td>"+esc(q.proj||t.proj||"")+"</td><td class=r>"+Object.keys(q.crew).length+"</td><td class=r>"+fmtH(q.h)+"</td><td>"+esc(q.status||t.status||"")+"</td><td class=r>"+(q.pct!==""?esc(q.pct)+"%":"")+(q.qty?"<div style='color:#6a7686;font-size:10px'>today: "+esc(fmtQ(q.qty))+" "+esc(unitEN(t.unit))+((!isM2(t.unit)&&numQ(t.fac))?" (≈ "+esc(fmtQ(q.qty*numQ(t.fac)))+" m²)":"")+"</div>":"")+"</td></tr>"; }).join("");
-    var html='<!DOCTYPE html><html><head><meta charset="utf-8"><title>Daily Progress Report '+day+'</title><style>'+
+    var html='<!DOCTYPE html><html><head><meta charset="utf-8"><title>Daily Progress Report '+day+(pdfRot?' – Rotation '+pdfRot:'')+'</title><style>'+
       'body{font:12px/1.4 Arial,sans-serif;color:#1b2430;margin:24px}h1{font-size:20px;margin:0 0 4px;color:#0f2238}'+
       '.meta{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border:1px solid #c9d3df;margin:12px 0}.meta div{padding:6px 8px;border-right:1px solid #c9d3df}.meta div:last-child{border-right:0}.meta span{display:block;font-size:9px;color:#6a7686;text-transform:uppercase;letter-spacing:.5px}'+
       'table{width:100%;border-collapse:collapse;margin:8px 0 14px}th{background:#0f2238;color:#fff;text-align:left;padding:6px;font-size:11px}td{padding:5px 6px;border-bottom:1px solid #dfe5ec;vertical-align:top}.r{text-align:right}'+
       'h2{font-size:13px;color:#0f2238;margin:16px 0 4px;text-transform:uppercase;letter-spacing:.5px}.ph{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.ph figure{margin:0;break-inside:avoid}.ph img{width:100%;height:170px;object-fit:cover;border-radius:4px}.ph figcaption{font-size:10px;color:#6a7686}'+
       '.tot td{font-weight:700;border-top:2px solid #0f2238}@media print{body{margin:10mm}}'+PRINT_CSS+'</style></head><body>'+(sAgg.length?BAR:'')+
-      '<h1>Daily Progress Report</h1><div style="color:#6a7686">Marine refit works</div>'+
+      '<h1>Daily Progress Report</h1><div style="color:#6a7686">Marine refit works'+rotTxt()+'</div>'+
       '<div class="meta"><div><span>Report date</span>'+esc(day.split("-").reverse().join("."))+'</div><div><span>Project / Unit</span>Noble Claus Bachmann</div><div><span>Contractor</span>Seavia Marine</div><div><span>Client</span>CS Accommodation</div></div>'+
       '<div class="meta"><div><span>Manpower on site</span>'+Object.keys(ppl).length+'</div><div><span>Total man-hours</span>'+fmtH(tot)+'</div><div><span>Active tasks</span>'+order.length+'</div><div><span>Downtime (man-hours)</span>'+fmtH(stops.reduce(function(a,x){return a+x.h*x.n;},0))+'</div></div>'+
       '<h2>Work progress</h2><table><tr><th>Task</th><th>Description</th><th>Location</th><th>Project</th><th class=r>Crew</th><th class=r>Man-h</th><th>Status</th><th class=r>Progress</th></tr>'+rowsH+
@@ -2052,8 +2069,8 @@
     var days=[]; for(var i=0;i<7;i++) days.push(addDays(mon,i));
     var onlyOk=$("pdfOk").checked;
     var all=allReps().sort(function(a,b){ return a.date<b.date?-1:a.date>b.date?1:0; });
-    var reps=all.filter(function(r){ return r.date>=mon && r.date<=sun && (!onlyOk || r.status==="ok"); });
-    if(!reps.length){ toast(onlyOk?"Brak zatwierdzonych raportów w tym tygodniu":"Brak raportów w tym tygodniu"); return; }
+    var reps=all.filter(function(r){ return r.date>=mon && r.date<=sun && (!onlyOk || r.status==="ok") && rotOk(r); });
+    if(!reps.length){ toast((onlyOk?"Brak zatwierdzonych raportów w tym tygodniu":"Brak raportów w tym tygodniu")+(pdfRot?" dla rotacji "+pdfRot:"")); return; }
     var w=window.open("","_blank"); if(!w){ toast("Zezwól na wyskakujące okna"); return; }
     var D={}; days.forEach(function(d){ D[d]={ppl:{},h:0}; });
     var T={}, order=[], ppl={}, tot=0, tbH=0, stops={};
@@ -2089,7 +2106,7 @@
       return "<tr><td><b>"+esc(id)+"</b></td><td>"+esc(t.name||"")+"<div class=s>"+esc([t.deck,t.loc].filter(Boolean).join(" / "))+"</div></td><td>"+esc(q.proj||t.proj||"")+"</td>"+
         "<td class=r>"+Object.keys(q.days).length+"</td><td class=r>"+Object.keys(q.crew).length+"</td><td class=r>"+en(q.h)+"</td>"+
         "<td>"+esc(q.status||t.status||"")+(prog?"<div class=s>"+prog+"</div>":"")+"</td><td class=s2>"+qty+"</td></tr>"; }).join("");
-    var nm="Weekly Progress Report – week "+isoWeek(ref)+" ("+dmy(mon)+" – "+dmy(sun)+")";
+    var nm="Weekly Progress Report – week "+isoWeek(ref)+(pdfRot?" – Rotation "+pdfRot:"")+" ("+dmy(mon)+" – "+dmy(sun)+")";
     var html='<!DOCTYPE html><html><head><meta charset="utf-8"><title>'+esc(nm)+'</title><style>'+
       'body{font:12px/1.4 Arial,sans-serif;color:#1b2430;margin:24px}h1{font-size:20px;margin:0 0 4px;color:#0f2238}'+
       '.meta{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid #c9d3df;margin:12px 0}.meta div{padding:6px 8px;border-right:1px solid #c9d3df}.meta div:last-child{border-right:0}.meta span{display:block;font-size:9px;color:#6a7686;text-transform:uppercase;letter-spacing:.5px}'+
@@ -2097,7 +2114,7 @@
       'h2{font-size:13px;color:#0f2238;margin:16px 0 4px;text-transform:uppercase;letter-spacing:.5px}.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}'+
       '.ph{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.ph figure{margin:0;break-inside:avoid}.ph img{width:100%;height:170px;object-fit:cover;border-radius:4px}.ph figcaption{font-size:10px;color:#6a7686}'+
       '.tot td{font-weight:700;border-top:2px solid #0f2238}tr{break-inside:avoid}@media print{body{margin:10mm}}'+PRINT_CSS+'</style></head><body>'+(sAgg.length?BAR:'')+
-      '<h1>Weekly Progress Report</h1><div style="color:#6a7686">Marine refit works · Week '+isoWeek(ref)+' · '+dmy(mon)+' – '+dmy(sun)+'</div>'+
+      '<h1>Weekly Progress Report</h1><div style="color:#6a7686">Marine refit works'+rotTxt()+' · Week '+isoWeek(ref)+' · '+dmy(mon)+' – '+dmy(sun)+'</div>'+
       '<div class="meta"><div><span>Period</span>'+dmy(mon)+' – '+dmy(sun)+'</div><div><span>Project / Unit</span>Noble Claus Bachmann</div><div><span>Contractor</span>Seavia Marine</div><div><span>Client</span>CS Accommodation</div></div>'+
       '<div class="meta"><div><span>Manpower (week)</span>'+Object.keys(ppl).length+'</div><div><span>Total man-hours</span>'+en(tot)+'</div><div><span>Tasks worked on</span>'+order.length+'</div><div><span>Downtime (man-hours)</span>'+en(stopH)+'</div></div>'+
       '<div class="two"><div><h2>Man-hours per day</h2><table><tr><th>Day</th><th class=r>Manpower</th><th class=r>Man-h</th></tr>'+dayRows+
