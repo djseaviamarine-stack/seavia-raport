@@ -210,6 +210,11 @@
     <table id="fTbl"></table>
   </section>
   <section class="card">
+    <h2>Normy z danych <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">rbh na jednostkę – z raportów z wpisaną ilością</span></h2>
+    <div class="muted" style="margin-bottom:8px">Liczone: roboczogodziny przy zadaniu ÷ wpisana ilość (bez toolboxów i wpisów „0”). Od 5 wpisów norma z danych zastępuje ręczną w prognozie.</div>
+    <table id="nTbl"></table>
+  </section>
+  <section class="card">
     <h2>Postęp zadań <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">ze wszystkich wklejonych raportów</span></h2>
     <div class="muted" style="margin-bottom:8px"><span class="flag stop">stoi</span> w toku, ale brak godzin od 3+ dni · <span class="flag slow">bez postępu</span> % nie zmienia się w 3 ostatnich raportach</div>
     <table id="tTbl"></table>
@@ -280,7 +285,7 @@
   function hash(s){var h=5381; for(var i=0;i<s.length;i++) h=((h<<5)+h+s.charCodeAt(i))|0; return "r"+(h>>>0).toString(36);}
 
   // zadania z linku od PM zapisane przez aplikację foremana (ta sama domena) albo wbudowane
-  var BUILD_TS=1796480111293;
+  var BUILD_TS=1796480828194;
   try{ var sv=JSON.parse(localStorage.getItem("seavia-norway-tasks-v1")); var BD=(function(){ var d=new Date(BUILD_TS||0); return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2); })(); if(sv&&sv.tasks&&sv.tasks.length&&(sv.savedAt||0)>BUILD_TS&&!(sv.date&&sv.date<BD)) TASKS=sv.tasks; }catch(e){}
   function task(id){ for(var i=0;i<TASKS.length;i++) if(TASKS[i].id===id) return TASKS[i]; return null; }
   function tName(id){ var t=task(id); return t ? (t.pl||t.name) : ""; }
@@ -948,7 +953,28 @@
     return "";
   }
   function normVal(k){ if(!k) return 0; var v=st.norms[k]; if(v===undefined){ for(var i=0;i<NORMS.length;i++) if(NORMS[i][0]===k) v=NORMS[i][2]; } return numQ(v); }
+  function dataNorms(){
+    var D={};
+    allReps().forEach(function(o){ if(o.status==="fix") return; var hh={};
+      o.rows.forEach(function(x){ if(!/toolbox/i.test(x.act)) hh[x.task]=(hh[x.task]||0)+x.h; });
+      Object.keys(hh).forEach(function(k){ var t=task(k); if(!t||!t.unit||!hasQty(o,k)) return; var q=qtyOf(o,k); if(!(q>0)) return;
+        var m2=isM2(t.unit)||numQ(t.fac)>0, u=m2?"m²":unitPL(t.unit), key=(t.act||"?")+"|"+u;
+        var d=D[key]=D[key]||{act:t.act||"?",u:u,h:0,q:0,n:0}; d.h+=hh[k]; d.q+=m2?m2of(t,q):q; d.n++; }); });
+    return D;
+  }
+  function renderNorms(D){
+    var tb=$("nTbl"); if(!tb) return; tb.innerHTML=""; var hr=el("tr");
+    ["Czynność","Wpisów","Ilość razem","Rbh razem","Rbh / jedn.","Jedn. / rbh"].forEach(function(x,i){ hr.appendChild(el("th",i?{style:"text-align:right"}:null,x)); }); tb.appendChild(hr);
+    var ks=Object.keys(D).sort(function(a,b){ return D[b].n-D[a].n; });
+    if(!ks.length){ var e=el("tr"); e.appendChild(el("td",{colspan:"6","class":"muted"},"Brak jeszcze raportów z wpisaną ilością.")); tb.appendChild(e); return; }
+    ks.forEach(function(k){ var d=D[k], r=el("tr");
+      r.appendChild(el("td",null,d.act+" ("+d.u+")")); r.appendChild(el("td",{"class":"n"},String(d.n)+(d.n<5?" ·":"")));
+      r.appendChild(el("td",{"class":"n"},fmtQ(Math.round(d.q*10)/10)+" "+d.u)); r.appendChild(el("td",{"class":"n"},fmtH(Math.round(d.h))));
+      r.appendChild(el("td",{"class":"n"},"<b>"+fmtQ(Math.round(d.h/d.q*100)/100)+"</b>")); r.lastChild.innerHTML="<b>"+fmtQ(Math.round(d.h/d.q*100)/100)+"</b>";
+      r.appendChild(el("td",{"class":"n"},fmtQ(Math.round(d.q/d.h*100)/100))); tb.appendChild(r); });
+  }
   function renderForecast(){
+    var DN=dataNorms(); renderNorms(DN);
     $("fBaseD").textContent=ddmm(BASE_D);
     var nb=$("fNorms"); nb.innerHTML=""; nb.appendChild(el("span",{"class":"muted"},"Normy rbh/m²:"));
     NORMS.forEach(function(n){ var lb=el("label",{"class":"muted",style:"display:flex;gap:4px;align-items:center"},n[1]+" ");
@@ -981,8 +1007,9 @@
       var rem=null, how="";
       if(p!=null && p>=100){ rem=0; how="gotowe"; }
       else if(p!=null && p>=10 && h>0){ rem=h*(100-p)/p; how="z %"; }
-      else { var nk=normKey(t.act?t:{act:t.act||"",name:t.name||""}), nv=normVal(nk);
-        if(plM2 && nv){ rem=plM2*(1-(p||0)/100)*nv; how="z normy "+String(nv).replace(".",",")+" rbh/m²"; }
+      else { var nk=normKey(t.act?t:{act:t.act||"",name:t.name||""}), nv=normVal(nk), dn0=DN[(t.act||"?")+"|m²"];
+        if(plM2 && dn0 && dn0.n>=5){ var dv=dn0.h/dn0.q; rem=plM2*(1-(p||0)/100)*dv; how="z normy z danych "+fmtQ(Math.round(dv*100)/100)+" rbh/m² ("+dn0.n+" wpisów)"; }
+        else if(plM2 && nv){ rem=plM2*(1-(p||0)/100)*nv; how="z normy "+String(nv).replace(".",",")+" rbh/m²"; }
         else if(p!=null && p>0 && h>0){ rem=h*(100-p)/p; how="z % (niepewne)"; }
         else how= (p>0&&!h) ? "jest % ale brak godzin" : (h>0||stt!=="Open" ? "brak % i normy" : "nie zaczęte, brak normy"); }
       if(rem===0 && h===0 && stt==="Done") return;   // stare zakończone bez godzin

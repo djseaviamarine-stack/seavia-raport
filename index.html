@@ -183,9 +183,9 @@
   </section>
 
   <section class="card" id="todayCard">
-    <h2 id="todayTitle">Zadania na dziś</h2>
-    <div id="todayList"></div>
-    <div class="taskinfo" id="planInfo" style="margin-top:8px"></div>
+    <h2 id="todayTitle" style="display:none">Zadania na dziś</h2>
+    <div id="todayList" style="display:none"></div>
+    <div class="taskinfo" id="planInfo" style="display:none"></div>
     <button class="linkbtn" id="pasteLink" type="button">Wklej link od PM (zadania / połączenie)</button>
     <div id="pasteBox" style="display:none">
       <textarea id="pasteTxt" placeholder="Wklej tutaj link z WhatsAppa"></textarea>
@@ -369,8 +369,8 @@
   var TOOLBOX_H = 0.5;
   var QUICK_HOURS = [10, 7, 5, 4.5, 4, 2.5, 1];
 
-  var APP_VERSION = "05.12.2026 16:40";
-  var BUILD_TS = 1796480111293;   // kiedy lista zadań w pliku była aktualna – starsza lista z linku jest ignorowana
+  var APP_VERSION = "05.12.2026 17:00";
+  var BUILD_TS = 1796480828194;   // kiedy lista zadań w pliku była aktualna – starsza lista z linku jest ignorowana
   var DATA = JSON.parse(document.getElementById("app-data").textContent);
   var GROUPS = DATA.groups, TASKS = DATA.tasks;
   var PLAN_DATE = "";
@@ -570,8 +570,19 @@
     if(t.unit){
       $("qtyBox").style.display="block"; $("qtyUnit").textContent=unitPL(t.unit);
       var fac=numQ(t.fac), plan=numQ(t.plan);
-      $("qtyInfo").textContent=(plan?"Plan: "+fmtQ(plan)+" "+unitPL(t.unit):"")+(fac&&t.unit!=="m²"&&t.unit!=="m2"?" · 1 "+(/^kab|cabin/i.test(t.unit)?"kabina":unitPL(t.unit))+" ≈ "+fmtQ(fac)+" m²":"");
+      var dn=QT.t[t.id], txt=[];
+      if(dn!=null) txt.push("Zrobione dotąd: "+fmtQ(dn)+(plan?" z "+fmtQ(plan):"")+" "+unitPL(t.unit)+(plan?" · zostało "+fmtQ(Math.max(0,plan-dn)):""));
+      else if(plan) txt.push("Plan: "+fmtQ(plan)+" "+unitPL(t.unit));
+      if(fac&&t.unit!=="m²"&&t.unit!=="m2"&&t.unit!=="szt"&&t.unit!=="mb") txt.push("1 "+(/^kab|cabin/i.test(t.unit)?"kabina":unitPL(t.unit))+" ≈ "+fmtQ(fac)+" m²");
+      $("qtyInfo").textContent=txt.join(" · ");
     } else { $("qtyBox").style.display="none"; }
+  }
+  // ---- ile zrobiono dotąd (sumy z biura) ----
+  var QT={t:{},at:""}; try{ var q0=JSON.parse(localStorage.getItem("seavia-qty")||"null"); if(q0&&q0.t) QT=q0; }catch(e){}
+  function loadQty(){
+    if(!API||!SESSION) return;
+    fetch(API.u,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action:"qtyTotals",auth:{login:SESSION.login,pin:SESSION.pin}}),redirect:"follow"})
+      .then(function(r){ return r.json(); }).then(function(j){ if(j&&j.ok&&j.totals){ QT={t:j.totals,at:j.at}; try{ localStorage.setItem("seavia-qty",JSON.stringify(QT)); }catch(e){} renderTaskInfo(); } }).catch(function(){});
   }
   function numQ(v){ var n=parseFloat(String(v||"").replace(",",".")); return isNaN(n)?0:n; }
   function fmtQ(n){ return String(Math.round(n*100)/100).replace(".",","); }
@@ -1070,7 +1081,7 @@
       state.sent=state.sent||{}; state.sent[$("date").value]=hm; save();
       btn.textContent="✓ Wysłano"; info.style.color="var(--ok)";
       info.textContent = j.duplicate ? "✓ Ten raport był już w biurze – nic się nie zmieniło." : "✓ Raport dotarł do biura ("+hm+")"+(j.photos?" · zdjęcia: "+j.photos:"")+". Możesz zamknąć.";
-      toast("Wysłano do biura");
+      toast("Wysłano do biura"); setTimeout(loadQty,1500);
     })
     .catch(function(e){
       if(e && e.net && e.body){
@@ -1167,7 +1178,7 @@
       if(!has) rep.appendChild(el("option",{value:SESSION.name},SESSION.name));
       rep.value=SESSION.name; rep.disabled=true; state.reporter=SESSION.name;
       var g=guessGroup(SESSION.name); if(g && !state.group){ grp.value=g; state.group=g; }
-      save(); renderEntries();
+      save(); renderEntries(); loadQty();
     } else {
       $("hdrSub").textContent="Noble Claus Bachmann · Seavia"; rep.disabled=false;
       if(API) showLogin();

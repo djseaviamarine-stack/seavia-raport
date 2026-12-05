@@ -1,6 +1,6 @@
 // Service worker: aplikacja działa bez internetu, a gdy jest sieć – pobiera najnowszą wersję.
 // Kolejka: raporty zapisane bez zasięgu (IndexedDB "seavia-photos", klucze "q:…") wysyła w tle (Android) albo przy otwarciu aplikacji.
-const CACHE = "np-raport-v48";
+const CACHE = "np-raport-v49";
 const FILES = ["./", "./index.html", "./manager.html", "./manifest.json", "./manager.json", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./apple-touch-icon.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {
