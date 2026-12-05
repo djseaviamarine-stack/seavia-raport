@@ -167,6 +167,18 @@
     </div>
   </section>
 
+  <section class="card" id="hoCard">
+    <h2>Przekazanie zmiany</h2>
+    <div class="muted" style="margin-bottom:8px">Dokument dla rotacji, która przyjeżdża: co skończone, co w trakcie (deck → pomieszczenie), ile zostało, ostatnie uwagi TL, postoje, materiały do zamówienia, raporty czekające. Na końcu pole „Uwagi PM” do dopisania przed zapisaniem PDF.</div>
+    <div class="row">
+      <label class="row" style="gap:6px">Rotacja schodząca <select id="hoRot"><option value="A">A</option><option value="B">B</option></select></label>
+      <label class="row" style="gap:6px">od <input type="date" id="hoFrom"></label>
+      <label class="row" style="gap:6px">do <input type="date" id="hoTo"></label>
+      <button class="btn p" id="hoBtn" type="button">Utwórz dokument (PDF)</button>
+      <button class="btn g" id="hoWa" type="button">Kopiuj skrót na WhatsApp</button>
+    </div>
+  </section>
+
   <section class="card">
     <h2>Do Excela</h2>
     <div class="muted" style="margin-bottom:8px">Kopiuje zatwierdzone raporty z wybranego dnia w jednym bloku. Wklej w Excelu w Import!A1 i kliknij „Importuj raport”.</div>
@@ -454,6 +466,12 @@
       if(!hasQty(r,id)){ out.push({task:id,msg:"brak ilości (ile zrobiono) przy "+fmtH(h)+" rbh"}); return; }
       var q=qtyOf(r,id);
       if(q===0 && h>=8) out.push({task:id,msg:"wpisane 0 "+u+" przy "+fmtH(h)+" rbh – co robili?"});
+      // inny team tego samego dnia też wpisał ilość na to zadanie
+      var same=all.filter(function(o){ return o.date===r.date && o.status!=="fix" && hasQty(o,id); });
+      if(same.length){ var tot=q+same.reduce(function(a,o){ return a+qtyOf(o,id); },0);
+        out.push({task:id,msg:"tego samego dnia ilość wpisał też "+same.map(function(o){ return (o.group||o.who)+" ("+fmtQ(qtyOf(o,id))+" "+u+")"; }).join(", ")+" – razem "+fmtQ(tot)+" "+u+". Czy każdy team wpisał tylko swoje dzisiejsze, a nie ten sam stan łączny?"}); }
+      // bardzo dużo w jeden dzień = pewnie stan łączny
+      var plq=numQ(t.plan); if(plq && q>plq*0.3) out.push({task:id,msg:fmtQ(q)+" z "+fmtQ(plq)+" "+u+" w jeden dzień – czy to nie stan łączny zamiast dzisiejszej ilości?"});
       // ta sama ilość 3 dni z rzędu (ten sam team)
       var prev=all.filter(function(o){ return o.date<r.date && (o.group||o.who)===(r.group||r.who) && hasQty(o,id); }).sort(function(a,b){ return a.date<b.date?1:-1; });
       if(q>0 && prev.length>=2 && qtyOf(prev[0],id)===q && qtyOf(prev[1],id)===q) out.push({task:id,msg:"ta sama ilość ("+fmtQ(q)+" "+u+") 3 dni z rzędu – czy nie przepisane z wczoraj?"});
@@ -1177,10 +1195,10 @@
     }
   });
   // postoje ze wszystkich raportów razem: zadanie + powód -> suma rbh, opisy połączone
-  function stopAgg(reps){
+  function stopAgg(reps,pl){
     var G={}, order=[];
     reps.forEach(function(r){ (r.stop||[]).forEach(function(x){
-      var why=STOP_EN[x.why]||x.why||"Other", k=x.task+"|"+why;
+      var why=pl? (x.why||"Inne") : (STOP_EN[x.why]||x.why||"Other"), k=x.task+"|"+why;
       if(!G[k]){ G[k]={task:x.task,why:why,mh:0,days:{},desc:[]}; order.push(k); }
       var g=G[k]; g.mh+=x.h*x.n; g.days[r.date]=1;
       var d=String(x.desc||"").trim(); if(d && g.desc.indexOf(d)<0) g.desc.push(d);
@@ -1207,6 +1225,74 @@
       : '<script>window.addEventListener("load",function(){setTimeout(function(){window.print();},'+delay+');});<\/script>';
   }
   var BAR='<div class="bar"><span>Check / complete the downtime explanations (click a cell to edit), then save as PDF.</span><button onclick="goPrint()">Save as PDF</button></div>';
+  // ---------- przekazanie zmiany ----------
+  function hoData(){
+    var rot=$("hoRot").value, to=$("hoTo").value||$("day").value||today(), from=$("hoFrom").value||addDays(to,-13);
+    var all=allReps().filter(function(r){ return r.status!=="deleted"; });
+    var reps=all.filter(function(r){ return r.date>=from && r.date<=to && repRotOf(r)===rot; }).sort(function(a,b){ return a.date<b.date?-1:1; });
+    var T={}, ppl={}, tot=0;
+    reps.forEach(function(r){
+      r.rows.forEach(function(x){ if(/toolbox/i.test(x.act)) return; if(/^T-(LEA|LOG|FW|SUP|TRV|017)$/.test(x.task)) { ppl[x.emp]=1; tot+=x.h; return; }
+        ppl[x.emp]=1; tot+=x.h;
+        var q=T[x.task]=T[x.task]||{h:0,last:"",teams:{},status:"",pct:"",notes:[],qty:0};
+        q.h+=x.h; if(r.date>=q.last) q.last=r.date; q.teams[r.group||r.who]=1;
+        if(x.status) q.status=x.status; if(x.pct!==""&&x.pct!=null) q.pct=x.pct;
+        [x.notes,x.det].forEach(function(n){ n=String(n||"").trim(); if(n && n.length>3 && !/^Transport\/logistics/.test(n) && q.notes.indexOf(n)<0) q.notes.push(n); });
+      });
+      (r.qty||[]).forEach(function(m){ if(T[m.task]) T[m.task].qty+=m.q; });
+    });
+    var QD={}; all.forEach(function(r){ if(r.status!=="fix") (r.qty||[]).forEach(function(m){ QD[m.task]=(QD[m.task]||0)+m.q; }); });
+    var DKO=["Tween Deck","Main Deck","Upper Deck","A Deck","B Deck","Wheelhouse Deck"];
+    var list=Object.keys(T).map(function(id){ var t=task(id)||{}, q=T[id], pl=numQ(t.plan), dn=QD[id]||0;
+      var done=/done/i.test(q.status) || numQ(q.pct)>=100 || (pl && dn>=pl);
+      return {id:id, name:t.pl||t.name||id, deck:DKO.indexOf(t.deck)>=0?t.deck:"Kilka decków / ogólne", room:t.loc||"Ogólne", h:q.h, last:q.last, teams:Object.keys(q.teams), pct:q.pct, qty:q.qty, dn:dn, pl:pl, unit:t.unit||"", notes:q.notes.slice(-2), done:done}; });
+    list.sort(function(a,b){ var da=DKO.indexOf(a.deck), db=DKO.indexOf(b.deck); da=da<0?99:da; db=db<0?99:db; return da-db || a.room.localeCompare(b.room) || a.id.localeCompare(b.id); });
+    var last7=addDays(to,-6), sA=stopAgg(reps.filter(function(r){ return r.date>=last7; }),true);
+    var mats=[]; reps.forEach(function(r){ (r.mat||[]).forEach(function(x,j){ if(!st.matDone[r.id+"#"+j]) mats.push({date:r.date,task:x.task,txt:x.txt,team:r.group||r.who}); }); });
+    var pend=all.filter(function(r){ return r.status==="new"||r.status==="fix"; });
+    return {rot:rot, to:rot==="A"?"B":"A", from:from, toD:to, reps:reps, list:list, ppl:Object.keys(ppl).length, tot:tot, stops:sA, mats:mats, pend:pend};
+  }
+  function repRotOf(r){ var g=String(r.group||groupOf(r.who)||""), m=g.match(/\b([AB])$/); if(m) return m[1]; var c={A:0,B:0}; (r.rows||[]).forEach(function(x){ var mm=String(groupOf(x.emp)||"").match(/\b([AB])$/); if(mm) c[mm[1]]++; }); return c.A>=c.B?"A":"B"; }
+  function hoQty(x){ if(!x.unit) return ""; var u=unitPL(x.unit); return "w rotacji: "+fmtQ(x.qty)+" "+u+" · razem: "+fmtQ(x.dn)+(x.pl?" z "+fmtQ(x.pl)+" (zostało "+fmtQ(Math.max(0,x.pl-x.dn))+")":"")+" "+(x.pl?"":u); }
+  $("hoTo").value=$("day").value||today(); $("hoFrom").value=addDays($("hoTo").value,-13); $("hoRot").value=st.rot||"A";
+  $("hoBtn").addEventListener("click",function(){
+    var D=hoData(); if(!D.reps.length){ toast("Brak raportów rotacji "+D.rot+" w tym okresie"); return; }
+    var w=window.open("","_blank"); if(!w){ toast("Zezwól na wyskakujące okna"); return; }
+    var open=D.list.filter(function(x){ return !x.done; }), fin=D.list.filter(function(x){ return x.done; });
+    function rowsHtml(arr,showNotes){ var out="", dk=null, rm=null;
+      arr.forEach(function(x){
+        if(x.deck!==dk){ out+='<tr><td colspan="5" class="dk">'+esc(x.deck)+'</td></tr>'; dk=x.deck; rm=null; }
+        if(x.room!==rm){ out+='<tr><td colspan="5" class="rm">'+esc(x.room)+'</td></tr>'; rm=x.room; }
+        out+='<tr><td><b>'+esc(x.id)+'</b> '+esc(x.name)+(showNotes&&x.notes.length?'<div class=s>Uwagi TL: '+esc(x.notes.join(" · "))+'</div>':'')+'</td><td>'+esc(x.teams.join(", "))+'</td><td class=r>'+fmtH(Math.round(x.h))+'</td><td>'+(x.pct!==""?esc(String(x.pct))+'%':'–')+'<div class=s>'+esc(hoQty(x))+'</div></td><td>'+ddmm(x.last)+'</td></tr>'; });
+      return out; }
+    var th='<tr><th>Zadanie</th><th>Team</th><th class=r>Rbh</th><th>Postęp / ilości</th><th>Ostatnio</th></tr>';
+    var stopsH=D.stops.length? '<table><tr><th>Zadanie</th><th>Powód</th><th>Wyjaśnienie</th><th class=r>Rbh</th></tr>'+D.stops.map(function(g){ return '<tr><td><b>'+esc(g.task)+'</b> '+esc(tName(g.task))+'</td><td>'+esc(g.why)+'</td><td>'+esc(g.desc.join("; "))+'</td><td class=r>'+fmtQ(Math.round(g.mh*10)/10)+'</td></tr>'; }).join("")+'</table>' : '<div class=s>Brak postojów w ostatnich 7 dniach.</div>';
+    var matsH=D.mats.length? '<table><tr><th>Data</th><th>Zadanie</th><th>Materiał</th><th>Team</th></tr>'+D.mats.map(function(m){ return '<tr><td>'+ddmm(m.date)+'</td><td>'+esc(m.task)+'</td><td>'+esc(m.txt)+'</td><td>'+esc(m.team)+'</td></tr>'; }).join("")+'</table>' : '<div class=s>Brak niezamówionych materiałów.</div>';
+    var pendH=D.pend.length? '<ul>'+D.pend.map(function(r){ return '<li>'+ddmm(r.date)+' – '+esc(r.group||r.who)+': '+(r.status==="fix"?"do poprawy u TL":"czeka na zatwierdzenie")+'</li>'; }).join("")+'</ul>' : '<div class=s>Wszystkie raporty zatwierdzone.</div>';
+    var html='<!DOCTYPE html><html><head><meta charset="utf-8"><title>Przekazanie zmiany – rotacja '+D.rot+' → '+D.to+' ('+ddmm(D.toD)+')</title><style>'+
+      'body{font:12px/1.4 Arial,sans-serif;color:#1b2430;margin:24px}h1{font-size:20px;margin:0 0 4px;color:#0f2238}h2{font-size:13px;color:#0f2238;margin:18px 0 6px;text-transform:uppercase;letter-spacing:.5px}'+
+      '.meta{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid #c9d3df;margin:12px 0}.meta div{padding:6px 8px;border-right:1px solid #c9d3df}.meta div:last-child{border-right:0}.meta span{display:block;font-size:9px;color:#6a7686;text-transform:uppercase}'+
+      'table{width:100%;border-collapse:collapse;margin:4px 0 10px}th{background:#0f2238;color:#fff;text-align:left;padding:5px 6px;font-size:11px}td{padding:4px 6px;border-bottom:1px solid #dfe5ec;vertical-align:top}.r{text-align:right}.s{color:#6a7686;font-size:10px}'+
+      'td.dk{background:#0f2238;color:#fff;font-weight:700}td.rm{background:#eef2f7;font-weight:700}tr{break-inside:avoid}.pm{min-height:90px;border:1px dashed #9aa7b6;padding:8px;border-radius:4px}.pm:empty:before{content:"Kliknij i dopisz: priorytety na pierwsze dni, sprawy z klientem, permity, ludzie…";color:#9aa7b6}'+PRINT_CSS+'</style></head><body>'+
+      '<div class="bar"><span>Dopisz „Uwagi PM” na dole (kliknij w pole), potem zapisz PDF.</span><button onclick="window.print()">Zapisz PDF</button></div>'+
+      '<h1>Przekazanie zmiany – rotacja '+D.rot+' → '+D.to+'</h1><div class=s>Noble Claus Bachmann · Seavia · okres '+ddmm(D.from)+' – '+ddmm(D.toD)+'</div>'+
+      '<div class="meta"><div><span>Raporty</span>'+D.reps.length+'</div><div><span>Ludzie</span>'+D.ppl+'</div><div><span>Roboczogodziny</span>'+fmtH(Math.round(D.tot))+'</div><div><span>Zadania w trakcie / skończone</span>'+open.length+' / '+fin.length+'</div></div>'+
+      '<h2>W trakcie – tu wchodzicie</h2><table>'+th+rowsHtml(open,true)+'</table>'+
+      '<h2>Skończone w tej rotacji</h2>'+(fin.length?'<table>'+th+rowsHtml(fin,false)+'</table>':'<div class=s>Brak.</div>')+
+      '<h2>Postoje – ostatnie 7 dni</h2>'+stopsH+'<h2>Materiały zgłoszone, niezamówione</h2>'+matsH+'<h2>Raporty do zamknięcia</h2>'+pendH+
+      '<h2>Uwagi PM</h2><div class="pm" contenteditable="true"></div></body></html>';
+    w.document.open(); w.document.write(html); w.document.close();
+  });
+  $("hoWa").addEventListener("click",function(){
+    var D=hoData(); if(!D.reps.length){ toast("Brak raportów rotacji "+D.rot+" w tym okresie"); return; }
+    var open=D.list.filter(function(x){ return !x.done; }), L=["*Przekazanie zmiany – rotacja "+D.rot+" → "+D.to+"* ("+ddmm(D.from)+"–"+ddmm(D.toD)+")",""], dk=null;
+    open.forEach(function(x){ if(x.deck!==dk){ L.push("*"+x.deck+"*"); dk=x.deck; }
+      L.push("• "+x.id+" "+x.name+(x.pct!==""?" – "+x.pct+"%":"")+(x.pl&&x.unit?" – zostało "+fmtQ(Math.max(0,x.pl-x.dn))+" "+unitPL(x.unit):"")); });
+    var fin=D.list.filter(function(x){ return x.done; }).length;
+    L.push(""); L.push("Skończone w rotacji: "+fin+" zadań · postoje (7 dni): "+D.stops.length+" · materiały do zamówienia: "+D.mats.length);
+    var txt=L.join("\n");
+    (navigator.clipboard&&navigator.clipboard.writeText? navigator.clipboard.writeText(txt):Promise.reject()).then(function(){ toast("Skopiowano – wklej w WhatsAppie"); },function(){ prompt("Skopiuj:",txt); });
+  });
   // ---------- raport tygodniowy dla klienta ----------
   function en(n){ return String(Math.round(n*100)/100); }
   function dmy(iso){ return iso.split("-").reverse().join("."); }
