@@ -66,6 +66,11 @@
   .hi{color:var(--warn)}
   .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
   @media (max-width:760px){.two{grid-template-columns:1fr}}
+  .gRoom{margin:10px 0 4px;font-weight:700}.gRoom small{font-weight:400;color:var(--mut,#6a7686)}
+  .gDay{display:grid;grid-template-columns:92px 1fr;gap:8px;align-items:start;padding:6px 0;border-top:1px solid var(--line)}
+  .gDay .d{font-weight:700;font-size:13px}.gDay .d small{display:block;font-weight:400;color:#6a7686}
+  .gPh{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.gPh b{font-size:11px;padding:2px 6px;border-radius:6px;background:#eef2f7;color:#0f2238}.gPh b.f{background:#e4f4ea;color:#17683a}
+  .gPh img{width:120px;height:90px;object-fit:cover;border-radius:8px;cursor:zoom-in;background:#eef2f7}
   .thumbs{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
   .thumbs img{width:64px;height:64px;object-fit:cover;border-radius:8px;cursor:zoom-in}
   .note{background:var(--badbg);border-radius:10px;padding:8px 12px;font-size:13.5px;margin-top:8px}
@@ -110,6 +115,7 @@
   <button data-t="day" class="on" type="button">Dzień</button>
   <button data-t="hist" type="button">Historia</button>
   <button data-t="tasks" type="button">Postęp zadań</button>
+  <button data-t="gal" type="button">Zdjęcia progress</button>
   <button data-t="backup" type="button">Ustawienia / kopia</button>
 </nav>
 <main>
@@ -236,6 +242,20 @@
     <h2>Materiały do zamówienia <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">ostatnie 14 dni</span></h2>
     <table id="tMat"></table>
   </section>
+</div>
+
+<div class="tab" id="tab-gal">
+  <section class="card">
+    <h2>Zdjęcia progress <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">z aplikacji Site Administratora</span></h2>
+    <div class="row" style="flex-wrap:wrap;gap:8px">
+      <select id="gDeck" style="width:auto"></select><select id="gRoom" style="width:auto"></select>
+      <select id="gPh" style="width:auto"><option value="">Start i Finish</option><option value="start">Tylko Start</option><option value="finish">Tylko Finish</option></select>
+      <span class="muted">od</span><input type="date" id="gFrom" style="width:auto"><span class="muted">do</span><input type="date" id="gTo" style="width:auto">
+      <button class="btn sm g" id="gLoad" type="button">Odśwież</button>
+    </div>
+    <div class="muted" id="gInfo" style="margin-top:8px"></div>
+  </section>
+  <div id="gList"></div>
 </div>
 
 <div class="tab" id="tab-backup">
@@ -437,7 +457,7 @@
     Object.keys(used).sort().forEach(function(id){ ps.appendChild(el("option",{value:id},id+" · "+tName(id))); });
     ps.value=cur;
     renderPhotos(); renderDayExtras(reps);
-    if(curTab==="hist") renderHist(); if(curTab==="tasks") renderTasks();
+    if(curTab==="hist") renderHist(); if(curTab==="tasks") renderTasks(); if(curTab==="gal") renderGal();
   }
   function renderDayExtras(reps){
     var mt=$("matTbl"); mt.innerHTML=""; var h=el("tr"); h.appendChild(el("th",null,"Materiały do zamówienia")); h.appendChild(el("th",null,"Team")); mt.appendChild(h);
@@ -910,9 +930,54 @@
   Array.prototype.forEach.call($("tabs").children,function(b){ b.addEventListener("click",function(){
     curTab=b.getAttribute("data-t");
     Array.prototype.forEach.call($("tabs").children,function(x){ x.classList.toggle("on",x===b); });
-    ["day","hist","tasks","backup"].forEach(function(t){ $("tab-"+t).classList.toggle("on",t===curTab); });
+    ["day","hist","tasks","gal","backup"].forEach(function(t){ $("tab-"+t).classList.toggle("on",t===curTab); });
     render(); window.scrollTo(0,0);
   }); });
+  // ---------- galeria zdjęć progress ----------
+  var GAL=null, galLoading=false, GDKO=["Tween Deck","Main Deck","Upper Deck","A Deck","B Deck","Wheelhouse Deck"];
+  function gdk(d){ var i=GDKO.indexOf(d); return i<0?99:i; }
+  function galLoad(){
+    if(!st.api){ $("gInfo").textContent="Najpierw połącz panel z serwerem (Ustawienia)."; return; }
+    if(galLoading) return; galLoading=true; $("gInfo").textContent="Pobieram listę zdjęć…";
+    apiCall({action:"progressList",from:"",to:"9999"}).then(function(j){ GAL=j.photos||[]; galLoading=false; galFill(); renderGal(); })
+      .catch(function(e){ galLoading=false; $("gInfo").textContent="Błąd: "+e.message; });
+  }
+  function galFill(){
+    var dk={}, cur=$("gDeck").value; GAL.forEach(function(p){ dk[p.deck]=1; });
+    $("gDeck").innerHTML='<option value="">Wszystkie decki</option>'+Object.keys(dk).sort(function(a,b){ return gdk(a)-gdk(b)||a.localeCompare(b); }).map(function(d){ return '<option'+(d===cur?' selected':'')+'>'+esc(d)+'</option>'; }).join("");
+    galRooms();
+  }
+  function galRooms(){
+    var d=$("gDeck").value, cur=$("gRoom").value, rm={}; (GAL||[]).forEach(function(p){ if(!d||p.deck===d) rm[p.room]=1; });
+    var L=Object.keys(rm).sort(); $("gRoom").innerHTML='<option value="">Wszystkie pomieszczenia</option>'+L.map(function(r){ return '<option'+(r===cur?' selected':'')+'>'+esc(r)+'</option>'; }).join("");
+  }
+  function renderGal(){
+    if(!GAL){ galLoad(); return; }
+    var d=$("gDeck").value, r=$("gRoom").value, ph=$("gPh").value, f=$("gFrom").value||"", t=$("gTo").value||"9999";
+    var L=GAL.filter(function(p){ return (!d||p.deck===d)&&(!r||p.room===r)&&(!ph||p.phase===ph)&&p.date>=f&&p.date<=t; });
+    var G={}; L.forEach(function(p){ var k=p.deck+"|"+p.room; (G[k]=G[k]||{deck:p.deck,room:p.room,days:{},n:0}); var g=G[k]; g.n++; (g.days[p.date]=g.days[p.date]||{start:[],finish:[]})[p.phase==="finish"?"finish":"start"].push(p); });
+    var keys=Object.keys(G).sort(function(a,b){ var x=G[a],y=G[b]; return gdk(x.deck)-gdk(y.deck)||x.deck.localeCompare(y.deck)||x.room.localeCompare(y.room); });
+    $("gInfo").textContent=L.length? L.length+" zdjęć · "+keys.length+" pomieszczeń. Kliknij zdjęcie, żeby powiększyć." : (GAL.length? "Brak zdjęć dla wybranych filtrów." : "Nie ma jeszcze zdjęć z aplikacji Site Administratora.");
+    var box=$("gList"); box.innerHTML=""; var lastDeck=null, sec=null;
+    var num=function(p){ return parseInt((String(p.name).match(/_(\d+)\.jpg$/)||[0,0])[1],10)||0; };
+    keys.forEach(function(k){ var g=G[k];
+      if(g.deck!==lastDeck){ sec=el("section",{"class":"card"}); sec.appendChild(el("h2",null,g.deck)); box.appendChild(sec); lastDeck=g.deck; }
+      var dates=Object.keys(g.days).sort().reverse();
+      var hd=el("div",{"class":"gRoom"}); hd.innerHTML=esc(g.room)+' <small>· '+g.n+' zdj. · '+dates.length+' dni · ostatnie '+esc(dmy(dates[0]))+'</small>'; sec.appendChild(hd);
+      dates.forEach(function(dt){ var x=g.days[dt], row=el("div",{"class":"gDay"});
+        var wd=new Date(dt+"T12:00:00").toLocaleDateString("pl-PL",{weekday:"short"});
+        row.innerHTML='<div class="d">'+esc(dmy(dt))+'<small>'+esc(wd)+'</small></div>';
+        var cell=el("div");
+        [["start","Start",""],["finish","Finish","f"]].forEach(function(z){ var a=x[z[0]].sort(function(p,q){ return num(p)-num(q); }); if(!a.length) return;
+          var line=el("div",{"class":"gPh"}); line.appendChild(el("b",z[2]?{"class":z[2]}:null,z[1]));
+          a.forEach(function(p){ var im=el("img",{alt:p.name,title:p.name,loading:"lazy",src:gThumb(p.id,400)}); im.addEventListener("click",function(){ $("lbImg").src=gThumb(p.id,1600); $("lb").classList.add("open"); }); line.appendChild(im); });
+          cell.appendChild(line); });
+        row.appendChild(cell); sec.appendChild(row); });
+    });
+  }
+  $("gDeck").addEventListener("change",function(){ galRooms(); renderGal(); });
+  ["gRoom","gPh","gFrom","gTo"].forEach(function(id){ $(id).addEventListener("change",renderGal); });
+  $("gLoad").addEventListener("click",function(){ GAL=null; renderGal(); });
   function allReps(){ return Object.keys(st.reports).map(function(k){return st.reports[k];}); }
   function addDays(iso,n){ var d=new Date(iso+"T12:00:00"); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); }
   function ddmm(iso){ var p=iso.split("-"); return p[2]+"."+p[1]; }
