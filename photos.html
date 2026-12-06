@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14304f">
+<meta name="robots" content="noindex, nofollow">
+<title>Norway Project – Zdjęcia progress</title>
+<link rel="manifest" href="photos.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Zdjęcia NP">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+  :root{--navy:#14304f;--sea:#2a7ab0;--ink:#1b2430;--muted:#6a7686;--line:#dfe5ec;--bg:#f3f5f8;--ok:#1f8a4c;--warn:#b5651d;--bad:#c0392b;--chip:#eef3f8}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+  header{background:var(--navy);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 14px;position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center}
+  header .t{font-weight:700;font-size:17px}header .s{font-size:12.5px;opacity:.8;margin-top:2px}
+  header button{background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:8px;padding:7px 10px;font:inherit;font-size:13px}
+  main{max-width:640px;margin:0 auto;padding:12px 12px 140px}
+  .card{background:#fff;border-radius:14px;padding:14px;margin:12px 0;box-shadow:0 0 0 1px var(--line)}
+  .card h2{font-size:13px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin:0 0 10px}
+  label{display:block;font-size:13px;color:var(--muted);margin:10px 0 5px;font-weight:600}
+  input{width:100%;font:inherit;font-size:16px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{border:1px solid var(--line);background:var(--chip);border-radius:999px;padding:10px 14px;font-size:15px;cursor:pointer;user-select:none}
+  .chip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .seg{display:flex;background:var(--chip);border-radius:12px;padding:4px;gap:4px}
+  .seg button{flex:1;border:0;background:transparent;padding:12px;border-radius:9px;font:inherit;font-weight:700;color:var(--muted)}
+  .seg button.on{background:#fff;color:var(--navy);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+  .btn{display:block;width:100%;border:0;border-radius:12px;padding:15px;font:inherit;font-weight:700;font-size:17px;cursor:pointer}
+  .btn.p{background:var(--navy);color:#fff}.btn.g{background:var(--chip);color:var(--navy)}.btn:disabled{opacity:.45}
+  .cam{background:var(--sea);color:#fff;margin-top:12px}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+  .grid div{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#dde3ea}
+  .grid img{width:100%;height:100%;object-fit:cover}
+  .grid button{position:absolute;top:4px;right:4px;background:rgba(0,0,0,.6);color:#fff;border:0;border-radius:999px;width:28px;height:28px;font-size:15px}
+  .muted{color:var(--muted);font-size:13px}
+  .path{background:var(--chip);border-radius:10px;padding:10px 12px;font-size:13px;margin-top:10px;word-break:break-word}
+  .bar{position:fixed;left:0;right:0;bottom:0;background:#fff;box-shadow:0 -2px 10px rgba(0,0,0,.08);padding:12px 12px calc(12px + env(safe-area-inset-bottom))}
+  .bar>div{max-width:640px;margin:0 auto}
+  .log div{padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+  .err{color:var(--bad);font-size:14px;margin-top:8px;min-height:18px}
+  #toast{position:fixed;left:50%;bottom:100px;transform:translateX(-50%);background:#1b2430;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%;text-align:center;z-index:20}
+  #toast.on{opacity:1}
+</style>
+</head>
+<body>
+<header><div><div class="t">Zdjęcia progress</div><div class="s" id="who">Norway Project · Noble Claus Bachmann</div></div><button id="logoutBtn" type="button" style="display:none">Wyloguj</button></header>
+<main>
+  <section class="card" id="loginCard" style="display:none">
+    <h2>Logowanie</h2>
+    <label for="lg">Login</label><input id="lg" autocomplete="username" autocapitalize="none" placeholder="np. kopal.m">
+    <label for="pin">PIN</label><input id="pin" type="password" inputmode="numeric" autocomplete="current-password">
+    <div class="err" id="lgErr"></div>
+    <button class="btn p" id="lgBtn" type="button" style="margin-top:10px">Zaloguj</button>
+    <div class="muted" style="margin-top:8px">Login i PIN dostajesz od PM (panel managera → Użytkownicy).</div>
+  </section>
+
+  <div id="app" style="display:none">
+    <section class="card">
+      <h2>Kiedy</h2>
+      <div class="seg" id="phase"><button data-p="start" type="button">☀️ Start zmiany</button><button data-p="finish" type="button">🌙 Koniec zmiany</button></div>
+      <label for="date">Data</label><input id="date" type="date">
+    </section>
+    <section class="card">
+      <h2>Deck</h2>
+      <div class="chips" id="decks"></div>
+    </section>
+    <section class="card">
+      <h2>Pomieszczenie</h2>
+      <div class="chips" id="rooms"><span class="muted">Najpierw wybierz deck</span></div>
+      <input id="roomOther" placeholder="Inne – wpisz nazwę, np. Laundry" style="display:none;margin-top:10px">
+      <div class="path" id="path"></div>
+    </section>
+    <section class="card">
+      <h2>Zdjęcia <span id="cnt"></span></h2>
+      <input id="file" type="file" accept="image/*" multiple style="display:none">
+      <button class="btn cam" id="camBtn" type="button">📷 Zrób / dodaj zdjęcia</button>
+      <div class="grid" id="grid"></div>
+    </section>
+    <section class="card" id="queueCard" style="display:none">
+      <h2>Czeka na wysłanie</h2>
+      <div class="muted" id="queueInfo"></div>
+      <button class="btn g" id="queueBtn" type="button" style="margin-top:10px">Wyślij zaległe</button>
+    </section>
+    <section class="card">
+      <h2>Wysłane dziś</h2>
+      <div class="log" id="log"><span class="muted">Jeszcze nic.</span></div>
+      <div class="muted" style="margin-top:8px">Zdjęcia trafiają do SharePoint: Project → Progress → deck → data → Start/Finish, zwykle w ciągu ok. 15–30 min.</div>
+    </section>
+  </div>
+</main>
+<div class="bar" id="bar" style="display:none"><div><div class="err" id="err" style="min-height:0;margin:0 0 6px"></div><button class="btn p" id="sendBtn" type="button" disabled>Wyślij</button></div></div>
+<div id="toast"></div>
+<script>
+(function(){
+  "use strict";
+  var API="https://script.google.com/macros/s/AKfycbxlVqhrnY7FF-OhsoRlJYXpl_slNnabiXe9DsQB92thE4OqDKF81e0r6nN2r86sHdm8/exec";
+  var ROOMS={"Tween Deck": ["Corridor", "Main Staircase", "General Store"], "Main Deck": ["Corridor", "Main Staircase", "Change Room", "Corridor / Bonded Store", "Female Change Room", "Galley", "Laundry", "Mess Room", "Workshops"], "Upper Deck": ["Cabins", "Corridor", "Main Staircase", "Staircase PS", "Staircase STB"], "A Deck": ["Cabins", "Corridor", "Main Staircase", "Staircase PS", "Staircase STB"], "B Deck": ["Cabins", "Corridor", "Main Staircase", "Staircase PS", "Staircase STB"], "Wheelhouse Deck": ["Corridor", "Main Staircase", "Staircase PS", "Staircase STB", "Change Room"]};
+  var DECKS=["Tween Deck","Main Deck","Upper Deck","A Deck","B Deck","Wheelhouse Deck"];
+  var PL={"Cabins":"Kabiny","Corridor":"Korytarz","Main Staircase":"Główna klatka schodowa","Staircase PS":"Klatka PS","Staircase STB":"Klatka STB","Galley":"Galley (kuchnia)","Mess Room":"Mesa","Workshops":"Warsztaty","Laundry":"Pralnia","Change Room":"Szatnia"};
+  function $(id){ return document.getElementById(id); }
+  function el(t,a,txt){ var e=document.createElement(t); if(a) for(var k in a) e.setAttribute(k,a[k]); if(txt!=null) e.textContent=txt; return e; }
+  function toast(m){ var t=$("toast"); t.textContent=m; t.classList.add("on"); clearTimeout(toast.t); toast.t=setTimeout(function(){ t.classList.remove("on"); },2600); }
+  function today(){ var d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+  function dmy(iso){ return iso.split("-").reverse().join("."); }
+  function slug(s){ var m={"ą":"a","ć":"c","ę":"e","ł":"l","ń":"n","ó":"o","ś":"s","ź":"z","ż":"z"}; return String(s).toLowerCase().replace(/[ąćęłńóśźż]/g,function(c){return m[c];}).replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")||"inne"; }
+  var S=null; try{ S=JSON.parse(localStorage.getItem("seavia-photo-session")||"null"); }catch(e){}
+  var st={phase:(new Date().getHours()<12?"start":"finish"), deck:"", room:"", photos:[]};
+  try{ var s0=JSON.parse(localStorage.getItem("seavia-photo-state")||"null"); if(s0){ st.deck=s0.deck||""; st.room=s0.room||""; } }catch(e){}
+  function saveSt(){ try{ localStorage.setItem("seavia-photo-state",JSON.stringify({deck:st.deck,room:st.room})); }catch(e){} }
+  function post(body){ return fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body),redirect:"follow"}).then(function(r){ return r.json(); }); }
+
+  // ---- logowanie ----
+  function showLogin(){ $("loginCard").style.display="block"; $("app").style.display="none"; $("bar").style.display="none"; $("logoutBtn").style.display="none"; }
+  function showApp(){ $("loginCard").style.display="none"; $("app").style.display="block"; $("bar").style.display="block"; $("logoutBtn").style.display="block"; $("who").textContent=S.name+" · Norway Project"; render(); refreshQueue(); }
+  $("lgBtn").addEventListener("click",function(){
+    var login=$("lg").value.trim().toLowerCase(), pin=$("pin").value.trim();
+    if(!login||!pin){ $("lgErr").textContent="Wpisz login i PIN."; return; }
+    $("lgErr").textContent="Sprawdzam…";
+    post({action:"login",auth:{login:login,pin:pin}}).then(function(j){
+      if(!j.ok){ $("lgErr").textContent=j.error||"Błąd logowania"; return; }
+      if(["site","admin","manager"].indexOf(j.role)<0){ $("lgErr").textContent="To konto nie ma dostępu do zdjęć progress (rola: "+j.role+")."; return; }
+      S={login:login,pin:pin,name:j.name,role:j.role}; localStorage.setItem("seavia-photo-session",JSON.stringify(S)); $("lgErr").textContent=""; showApp();
+    }).catch(function(){ $("lgErr").textContent="Brak połączenia z internetem."; });
+  });
+  $("logoutBtn").addEventListener("click",function(){ if(!confirm("Wylogować?")) return; S=null; localStorage.removeItem("seavia-photo-session"); showLogin(); });
+
+  // ---- wybór ----
+  $("date").value=today();
+  Array.prototype.forEach.call(document.querySelectorAll("#phase button"),function(b){ b.addEventListener("click",function(){ st.phase=b.getAttribute("data-p"); render(); }); });
+  $("roomOther").addEventListener("input",function(){ st.room=$("roomOther").value.trim(); saveSt(); renderPath(); renderSend(); });
+  function render(){
+    Array.prototype.forEach.call(document.querySelectorAll("#phase button"),function(b){ b.classList.toggle("on",b.getAttribute("data-p")===st.phase); });
+    var dk=$("decks"); dk.innerHTML="";
+    DECKS.forEach(function(d){ var c=el("span",{"class":"chip"+(st.deck===d?" on":"")},d); c.addEventListener("click",function(){ if(st.deck!==d){ st.deck=d; st.room=""; } saveSt(); render(); }); dk.appendChild(c); });
+    var rm=$("rooms"); rm.innerHTML="";
+    if(!st.deck){ rm.appendChild(el("span",{"class":"muted"},"Najpierw wybierz deck")); }
+    else {
+      var list=(ROOMS[st.deck]||[]).slice(), other=st.room && list.indexOf(st.room)<0;
+      list.forEach(function(r){ var c=el("span",{"class":"chip"+(st.room===r?" on":"")},PL[r]||r); c.addEventListener("click",function(){ st.room=r; $("roomOther").style.display="none"; saveSt(); render(); }); rm.appendChild(c); });
+      var o=el("span",{"class":"chip"+(other||$("roomOther").style.display==="block"?" on":"")},"Inne…"); o.addEventListener("click",function(){ $("roomOther").style.display="block"; $("roomOther").value=other?st.room:""; st.room=other?st.room:""; render(); $("roomOther").focus(); }); rm.appendChild(o);
+      if(other){ $("roomOther").style.display="block"; $("roomOther").value=st.room; }
+    }
+    renderPath(); renderPhotos(); renderSend(); renderLog();
+  }
+  function renderPath(){
+    var p=$("path");
+    if(!st.deck||!st.room){ p.textContent="Wybierz deck i pomieszczenie."; return; }
+    p.innerHTML=""; p.appendChild(document.createTextNode("Folder: Progress / "+st.deck+" / "+dmy($("date").value||today())+" / "+(st.phase==="start"?"Start":"Finish")));
+    p.appendChild(el("br")); p.appendChild(document.createTextNode("Nazwy: "+slug(st.room)+"_"+st.phase+"_1.jpg, "+slug(st.room)+"_"+st.phase+"_2.jpg…"));
+  }
+  $("date").addEventListener("change",renderPath);
+
+  // ---- zdjęcia ----
+  $("camBtn").addEventListener("click",function(){ $("file").click(); });
+  $("file").addEventListener("change",function(){
+    var fs=Array.prototype.slice.call($("file").files||[]); $("file").value="";
+    fs.forEach(function(f){ st.photos.push({file:f,url:URL.createObjectURL(f)}); });
+    renderPhotos(); renderSend();
+  });
+  function renderPhotos(){
+    var g=$("grid"); g.innerHTML=""; $("cnt").textContent=st.photos.length?"("+st.photos.length+")":"";
+    st.photos.forEach(function(p,i){ var d=el("div"); d.appendChild(el("img",{src:p.url,alt:""})); var x=el("button",{type:"button"},"✕"); x.addEventListener("click",function(){ URL.revokeObjectURL(p.url); st.photos.splice(i,1); renderPhotos(); renderSend(); }); d.appendChild(x); g.appendChild(d); });
+  }
+  function renderSend(){ var b=$("sendBtn"), ok=st.deck&&st.room&&st.photos.length; b.disabled=!ok; b.textContent=st.photos.length? "Wyślij "+st.photos.length+" zdj. – "+(st.room?(PL[st.room]||st.room):"…")+" ("+(st.phase==="start"?"start":"koniec")+")" : "Wyślij"; }
+  function compress(file){ return new Promise(function(res,rej){
+    var img=new Image(), u=URL.createObjectURL(file);
+    img.onload=function(){ var M=1800, w=img.naturalWidth, h=img.naturalHeight, k=Math.min(1,M/Math.max(w,h)); var c=document.createElement("canvas"); c.width=Math.round(w*k); c.height=Math.round(h*k); c.getContext("2d").drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(u); res(c.toDataURL("image/jpeg",0.8).split(",")[1]); };
+    img.onerror=function(){ URL.revokeObjectURL(u); rej(new Error("Nie da się odczytać zdjęcia")); }; img.src=u; }); }
+
+  // ---- kolejka offline (IndexedDB) ----
+  function idb(){ return new Promise(function(res,rej){ var r=indexedDB.open("seavia-progress",1); r.onupgradeneeded=function(){ r.result.createObjectStore("q",{autoIncrement:true}); }; r.onsuccess=function(){ res(r.result); }; r.onerror=function(){ rej(r.error); }; }); }
+  function qAdd(item){ return idb().then(function(db){ return new Promise(function(res,rej){ var t=db.transaction("q","readwrite"); t.objectStore("q").add(item); t.oncomplete=res; t.onerror=function(){ rej(t.error); }; }); }); }
+  function qAll(){ return idb().then(function(db){ return new Promise(function(res){ var out=[], c=db.transaction("q").objectStore("q").openCursor(); c.onsuccess=function(){ var cur=c.result; if(cur){ out.push({k:cur.key,v:cur.value}); cur.continue(); } else res(out); }; }); }); }
+  function qDel(k){ return idb().then(function(db){ return new Promise(function(res){ var t=db.transaction("q","readwrite"); t.objectStore("q").delete(k); t.oncomplete=res; }); }); }
+  function refreshQueue(){ return qAll().then(function(a){ $("queueCard").style.display=a.length?"block":"none"; var n=a.reduce(function(s,x){ return s+x.v.photos.length; },0); $("queueInfo").textContent=n+" zdjęć zapisanych w telefonie (brak internetu przy wysyłaniu)."; return a; }).catch(function(){ return []; }); }
+  function sendItem(v){ var b={action:"progressPhotos",auth:{login:S.login,pin:S.pin},date:v.date,deck:v.deck,room:v.room,phase:v.phase,photos:v.photos.map(function(d){ return {data:d}; })}; return post(b); }
+  var busy=false;
+  function flushQueue(quiet){
+    if(busy||!S) return Promise.resolve();
+    busy=true;
+    return qAll().then(function(a){ var chain=Promise.resolve(), sent=0;
+      a.forEach(function(x){ chain=chain.then(function(){ return sendItem(x.v).then(function(j){ if(!j.ok) throw new Error(j.error||"błąd"); logAdd(x.v,j.names||[]); sent+=x.v.photos.length; return qDel(x.k); }); }); });
+      return chain.then(function(){ if(sent&&!quiet) toast("Wysłano zaległe: "+sent+" zdj."); else if(sent) toast("Wysłano zaległe zdjęcia ("+sent+")"); });
+    }).catch(function(e){ if(!quiet) toast("Nadal brak połączenia – spróbuj później"); })
+      .then(function(){ busy=false; refreshQueue(); });
+  }
+  $("queueBtn").addEventListener("click",function(){ flushQueue(false); });
+  window.addEventListener("online",function(){ flushQueue(true); });
+
+  // ---- wysyłka ----
+  $("sendBtn").addEventListener("click",function(){
+    if(!st.deck||!st.room||!st.photos.length) return;
+    var b=$("sendBtn"); b.disabled=true; $("err").textContent="";
+    var meta={date:$("date").value||today(),deck:st.deck,room:st.room,phase:st.phase}, photos=st.photos.slice(), datas=[], i=0;
+    function next(){
+      if(i>=photos.length) return Promise.resolve();
+      b.textContent="Przygotowuję "+(i+1)+"/"+photos.length+"…";
+      return compress(photos[i].file).then(function(d){ datas.push(d); i++; return next(); });
+    }
+    next().then(function(){
+      var batches=[]; for(var k=0;k<datas.length;k+=3) batches.push(datas.slice(k,k+3));
+      var done=0, names=[], chain=Promise.resolve(), failed=[];
+      batches.forEach(function(bt,bi){ chain=chain.then(function(){
+        b.textContent="Wysyłam "+Math.min(datas.length,done+bt.length)+"/"+datas.length+"…";
+        return sendItem({date:meta.date,deck:meta.deck,room:meta.room,phase:meta.phase,photos:bt}).then(function(j){ if(!j.ok) throw new Error(j.error||"błąd"); names=names.concat(j.names||[]); done+=bt.length; })
+          .catch(function(e){ if(/Zły login|wyłączone|uprawnie/i.test(String(e.message))) throw e; failed.push(bt); });
+      }); });
+      return chain.then(function(){
+        if(names.length) logAdd(meta,names);
+        var save=failed.map(function(bt){ return qAdd({date:meta.date,deck:meta.deck,room:meta.room,phase:meta.phase,photos:bt}); });
+        return Promise.all(save).then(function(){
+          photos.forEach(function(p){ URL.revokeObjectURL(p.url); }); st.photos=[];
+          var nf=failed.reduce(function(s,x){ return s+x.length; },0);
+          toast(nf? ("Wysłano "+names.length+", "+nf+" zapisane w telefonie – wyślą się, gdy będzie internet") : ("Wysłano "+names.length+" zdj. ✓"));
+          render(); refreshQueue();
+        });
+      });
+    }).catch(function(e){ $("err").textContent=String(e.message||e); if(/Zły login|wyłączone/i.test(String(e.message))){ S=null; localStorage.removeItem("seavia-photo-session"); showLogin(); } renderSend(); });
+  });
+
+  // ---- dziennik ----
+  function logGet(){ try{ var l=JSON.parse(localStorage.getItem("seavia-photo-log")||"[]"); return l.filter(function(x){ return x.d>=today(); }); }catch(e){ return []; } }
+  function logAdd(m,names){ var l=logGet(); l.push({d:today(),t:new Date().toTimeString().slice(0,5),deck:m.deck,room:m.room,phase:m.phase,n:names.length,first:names[0]||"",last:names[names.length-1]||""}); try{ localStorage.setItem("seavia-photo-log",JSON.stringify(l)); }catch(e){} renderLog(); }
+  function renderLog(){ var lg=$("log"), l=logGet(); lg.innerHTML=""; if(!l.length){ lg.appendChild(el("span",{"class":"muted"},"Jeszcze nic.")); return; }
+    l.slice().reverse().forEach(function(x){ lg.appendChild(el("div",null,x.t+" · "+x.deck+" · "+(PL[x.room]||x.room)+" · "+(x.phase==="start"?"start":"koniec")+" · "+x.n+" zdj. ("+x.first+(x.n>1?" … "+x.last:"")+")")); }); }
+
+  if("serviceWorker" in navigator){ navigator.serviceWorker.register("sw.js").catch(function(){}); }
+  if(S) { showApp(); flushQueue(true); } else showLogin();
+})();
+</script>
+</body>
+</html>

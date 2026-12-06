@@ -263,7 +263,7 @@
     </div>
     <div class="row" style="margin-top:10px">
       <select id="uPerson" style="max-width:300px"></select>
-      <select id="uRole" style="max-width:150px"><option value="tl">tl</option><option value="manager">manager</option></select>
+      <select id="uRole" style="max-width:150px"><option value="tl">tl</option><option value="manager">manager</option><option value="site">site (zdjęcia)</option></select>
       <button class="btn g" id="uAdd" type="button">Dodaj konto</button>
       <span class="muted" id="uInfo"></span>
     </div>
@@ -847,7 +847,7 @@
     if(!USERS.length){ var e0=el("tr"); e0.appendChild(el("td",{"class":"muted",colspan:"7"},"Brak kont – utwórz je przyciskiem powyżej.")); t.appendChild(e0); }
     USERS.sort(function(a,b){return a.name<b.name?-1:1;}).forEach(function(u){
       var tr=el("tr"); tr.appendChild(el("td",null,u.name)); tr.appendChild(el("td",null,u.login));
-      var rs=el("select",{style:"width:auto;padding:5px 8px"}); ["tl","manager"].forEach(function(r){ rs.appendChild(el("option",{value:r},r)); }); rs.value=u.role;
+      var rs=el("select",{style:"width:auto;padding:5px 8px"}); ["tl","manager","site"].forEach(function(r){ rs.appendChild(el("option",{value:r},r)); }); rs.value=u.role;
       rs.addEventListener("change",function(){ apiCall({action:"users.set",login:u.login,role:rs.value}).then(function(){ toast("Zmieniono rolę"); u.role=rs.value; }).catch(function(e){ toast(e.message||e); }); });
       var td=el("td"); td.appendChild(rs); tr.appendChild(td);
       var cb=el("input",{type:"checkbox"}); cb.checked=u.active;
@@ -898,8 +898,9 @@
     var list=[]; Object.keys(GROUPS).forEach(function(g){ GROUPS[g].forEach(function(p){
       if(/^Team Leader/i.test(p.p)) list.push({name:p.n,role:"tl"});
       else if(/^Foreman/i.test(p.p)) list.push({name:p.n,role:"manager"});
+      else if(/^Site Administrator/i.test(p.p)) list.push({name:p.n,role:"site"});
     }); });
-    if(!confirm("Utworzyć konta dla "+list.length+" osób (Team Leaderzy jako tl, foremani jako manager)? Osoby, które już mają konto, zostaną pominięte.")) return;
+    if(!confirm("Utworzyć konta dla "+list.length+" osób (Team Leaderzy jako tl, foremani jako manager, Site Administratorzy jako site)? Osoby, które już mają konto, zostaną pominięte.")) return;
     createUsers(list);
   });
 
