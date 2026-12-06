@@ -85,6 +85,7 @@
     <section class="card" id="queueCard" style="display:none">
       <h2>Czeka na wysłanie</h2>
       <div class="muted" id="queueInfo"></div>
+      <div class="muted" style="margin-top:4px">Zdjęcia trafią do folderu z datą i etapem, kiedy były robione – nawet jeśli wyślesz je następnego dnia.</div>
       <button class="btn g" id="queueBtn" type="button" style="margin-top:10px">Wyślij zaległe</button>
     </section>
     <section class="card">
@@ -94,7 +95,7 @@
     </section>
   </div>
 </main>
-<div class="bar" id="bar" style="display:none"><div><div class="err" id="err" style="min-height:0;margin:0 0 6px"></div><button class="btn p" id="sendBtn" type="button" disabled>Wyślij</button></div></div>
+<div class="bar" id="bar" style="display:none"><div><div class="err" id="err" style="min-height:0;margin:0 0 6px"></div><div style="display:flex;gap:8px"><button class="btn g" id="laterBtn" type="button" disabled style="flex:1;font-size:15px">💾 Zapisz, wyślę na Wi-Fi</button><button class="btn p" id="sendBtn" type="button" disabled style="flex:2">Wyślij</button></div></div></div>
 <div id="toast"></div>
 <script>
 (function(){
@@ -167,7 +168,7 @@
     var g=$("grid"); g.innerHTML=""; $("cnt").textContent=st.photos.length?"("+st.photos.length+")":"";
     st.photos.forEach(function(p,i){ var d=el("div"); d.appendChild(el("img",{src:p.url,alt:""})); var x=el("button",{type:"button"},"✕"); x.addEventListener("click",function(){ URL.revokeObjectURL(p.url); st.photos.splice(i,1); renderPhotos(); renderSend(); }); d.appendChild(x); g.appendChild(d); });
   }
-  function renderSend(){ var b=$("sendBtn"), ok=st.deck&&st.room&&st.photos.length; b.disabled=!ok; b.textContent=st.photos.length? "Wyślij "+st.photos.length+" zdj. – "+(st.room?(PL[st.room]||st.room):"…")+" ("+(st.phase==="start"?"start":"koniec")+")" : "Wyślij"; }
+  function renderSend(){ var b=$("sendBtn"), ok=st.deck&&st.room&&st.photos.length; b.disabled=!ok; $("laterBtn").disabled=!ok; b.textContent=st.photos.length? "Wyślij "+st.photos.length+" zdj. – "+(st.room?(PL[st.room]||st.room):"…")+" ("+(st.phase==="start"?"start":"koniec")+")" : "Wyślij"; }
   function compress(file){ return new Promise(function(res,rej){
     var img=new Image(), u=URL.createObjectURL(file);
     img.onload=function(){ var M=1800, w=img.naturalWidth, h=img.naturalHeight, k=Math.min(1,M/Math.max(w,h)); var c=document.createElement("canvas"); c.width=Math.round(w*k); c.height=Math.round(h*k); c.getContext("2d").drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(u); res(c.toDataURL("image/jpeg",0.8).split(",")[1]); };
@@ -178,7 +179,7 @@
   function qAdd(item){ return idb().then(function(db){ return new Promise(function(res,rej){ var t=db.transaction("q","readwrite"); t.objectStore("q").add(item); t.oncomplete=res; t.onerror=function(){ rej(t.error); }; }); }); }
   function qAll(){ return idb().then(function(db){ return new Promise(function(res){ var out=[], c=db.transaction("q").objectStore("q").openCursor(); c.onsuccess=function(){ var cur=c.result; if(cur){ out.push({k:cur.key,v:cur.value}); cur.continue(); } else res(out); }; }); }); }
   function qDel(k){ return idb().then(function(db){ return new Promise(function(res){ var t=db.transaction("q","readwrite"); t.objectStore("q").delete(k); t.oncomplete=res; }); }); }
-  function refreshQueue(){ return qAll().then(function(a){ $("queueCard").style.display=a.length?"block":"none"; var n=a.reduce(function(s,x){ return s+x.v.photos.length; },0); $("queueInfo").textContent=n+" zdjęć zapisanych w telefonie (brak internetu przy wysyłaniu)."; return a; }).catch(function(){ return []; }); }
+  function refreshQueue(){ return qAll().then(function(a){ $("queueCard").style.display=a.length?"block":"none"; var n=a.reduce(function(s,x){ return s+x.v.photos.length; },0); $("queueInfo").textContent=n+" zdjęć zapisanych w telefonie."; return a; }).catch(function(){ return []; }); }
   function sendItem(v){ var b={action:"progressPhotos",auth:{login:S.login,pin:S.pin},date:v.date,deck:v.deck,room:v.room,phase:v.phase,photos:v.photos.map(function(d){ return {data:d}; })}; return post(b); }
   var busy=false;
   function flushQueue(quiet){
@@ -191,7 +192,25 @@
       .then(function(){ busy=false; refreshQueue(); });
   }
   $("queueBtn").addEventListener("click",function(){ flushQueue(false); });
-  window.addEventListener("online",function(){ flushQueue(true); });
+  window.addEventListener("online",function(){ if(autoOk()) flushQueue(true); });
+  // zaległe wysyłaj automatycznie tylko na Wi-Fi (jeśli telefon to zgłasza); inaczej – przyciskiem
+  function autoOk(){ var c=navigator.connection; return !(c && c.type && c.type!=="wifi" && c.type!=="ethernet"); }
+
+  // ---- zapisz na później (bez wysyłania) ----
+  $("laterBtn").addEventListener("click",function(){
+    if(!st.deck||!st.room||!st.photos.length) return;
+    var lb=$("laterBtn"); lb.disabled=true; $("sendBtn").disabled=true;
+    var meta={date:$("date").value||today(),deck:st.deck,room:st.room,phase:st.phase}, photos=st.photos.slice(), datas=[], i=0;
+    function next(){ if(i>=photos.length) return Promise.resolve(); lb.textContent="Zapisuję "+(i+1)+"/"+photos.length+"…"; return compress(photos[i].file).then(function(d){ datas.push(d); i++; return next(); }); }
+    next().then(function(){
+      var saves=[]; for(var k=0;k<datas.length;k+=3) saves.push(qAdd({date:meta.date,deck:meta.deck,room:meta.room,phase:meta.phase,photos:datas.slice(k,k+3)}));
+      return Promise.all(saves);
+    }).then(function(){
+      photos.forEach(function(p){ URL.revokeObjectURL(p.url); }); st.photos=[];
+      toast("Zapisano w telefonie ("+datas.length+" zdj.) – wyślij w „Czeka na wysłanie”, gdy będziesz na Wi-Fi");
+      lb.textContent="💾 Zapisz, wyślę na Wi-Fi"; render(); refreshQueue();
+    }).catch(function(e){ $("err").textContent=String(e.message||e); lb.textContent="💾 Zapisz, wyślę na Wi-Fi"; renderSend(); });
+  });
 
   // ---- wysyłka ----
   $("sendBtn").addEventListener("click",function(){
@@ -231,7 +250,7 @@
     l.slice().reverse().forEach(function(x){ lg.appendChild(el("div",null,x.t+" · "+x.deck+" · "+(PL[x.room]||x.room)+" · "+(x.phase==="start"?"start":"koniec")+" · "+x.n+" zdj. ("+x.first+(x.n>1?" … "+x.last:"")+")")); }); }
 
   if("serviceWorker" in navigator){ navigator.serviceWorker.register("sw.js").catch(function(){}); }
-  if(S) { showApp(); flushQueue(true); } else showLogin();
+  if(S) { showApp(); if(autoOk()) flushQueue(true); } else showLogin();
 })();
 </script>
 </body>
