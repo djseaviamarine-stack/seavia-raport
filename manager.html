@@ -163,6 +163,7 @@
       <span class="seg" id="pdfRot"><button data-r="" class="on" type="button">Wszyscy</button><button data-r="A" type="button">Rotacja A</button><button data-r="B" type="button">Rotacja B</button></span>
       <label class="row" style="gap:6px"><input type="checkbox" id="pdfOk" checked> tylko zatwierdzone raporty</label>
       <label class="row" style="gap:6px"><input type="checkbox" id="pdfPh" checked> ze zdjęciami</label>
+      <label class="row" style="gap:6px" title="Tylko raport tygodniowy: zdjęcia z aplikacji Site Administratora (przed / po, per pomieszczenie)"><input type="checkbox" id="pdfPp" checked> zdjęcia progress (przed/po)</label>
       <button class="btn p" id="pdfBtn" type="button">Utwórz PDF</button>
     </div>
   </section>
@@ -1346,6 +1347,7 @@
       '.meta{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid #c9d3df;margin:12px 0}.meta div{padding:6px 8px;border-right:1px solid #c9d3df}.meta div:last-child{border-right:0}.meta span{display:block;font-size:9px;color:#6a7686;text-transform:uppercase;letter-spacing:.5px}'+
       'table{width:100%;border-collapse:collapse;margin:8px 0 14px}th{background:#0f2238;color:#fff;text-align:left;padding:6px;font-size:11px}td{padding:5px 6px;border-bottom:1px solid #dfe5ec;vertical-align:top}.r{text-align:right}.s{color:#6a7686;font-size:10px}.s2{font-size:10.5px}'+
       'h2{font-size:13px;color:#0f2238;margin:16px 0 4px;text-transform:uppercase;letter-spacing:.5px}.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}'+
+      '.pp{break-inside:avoid;margin:0 0 10px}.ppt{font-weight:700;color:#0f2238;margin:0 0 4px}.ph2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ph2 figure{margin:0}.ph2 img{width:100%;height:230px;object-fit:cover;border-radius:4px}.ph2 figcaption{font-size:10px;color:#6a7686}.nop{height:230px;border:1px dashed #c9d3df;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#9aa7b6;font-size:11px}'+
       '.ph{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.ph figure{margin:0;break-inside:avoid}.ph img{width:100%;height:170px;object-fit:cover;border-radius:4px}.ph figcaption{font-size:10px;color:#6a7686}'+
       '.tot td{font-weight:700;border-top:2px solid #0f2238}tr{break-inside:avoid}@media print{body{margin:10mm}}'+PRINT_CSS+'</style></head><body>'+(sAgg.length?BAR:'')+
       '<h1>Weekly Progress Report</h1><div style="color:#6a7686">Marine refit works'+rotTxt()+' · Week '+isoWeek(ref)+' · '+dmy(mon)+' – '+dmy(sun)+'</div>'+
@@ -1358,8 +1360,9 @@
       '<h2>Work progress</h2><table><tr><th>Task</th><th>Description / location</th><th>Project</th><th class=r>Days</th><th class=r>Crew</th><th class=r>Man-h</th><th>Status / progress</th><th>Quantities</th></tr>'+taskRows+
       '<tr class="tot"><td colspan="5">Total work hours (excl. toolbox talks)</td><td class=r>'+en(tot-tbH)+'</td><td colspan="2"></td></tr></table>'+
       (sAgg.length? '<h2>Downtime details</h2>'+stopTable(sAgg,true) : '')+
-      '<div id="phs"></div>'+printScript(sAgg.length>0,900)+'</body></html>';
+      '<div id="pps"></div><div id="phs"></div>'+printScript(sAgg.length>0||$("pdfPp").checked,900)+'</body></html>';
     w.document.open(); w.document.write(html); w.document.close();
+    if($("pdfPp").checked) progressSection(w,mon,sun,!sAgg.length);
     if($("pdfPh").checked){
       // max 2 zdjęcia na zadanie (najnowsze), razem max 24
       var pick=[];
@@ -1367,6 +1370,24 @@
       pick=pick.slice(0,24);
       if(pick.length){ var bx=w.document.getElementById("phs"); if(bx) bx.innerHTML='<h2>Photos</h2><div class="ph">'+pick.map(function(x){ return '<figure><img src="'+gThumb(x.p.id,1000)+'"><figcaption>'+esc(dmy(x.d))+' · '+esc(x.p.task)+' – '+esc((task(x.p.task)||{}).name||"")+'</figcaption></figure>'; }).join("")+'</div>'; }
     }
+  }
+  // zdjęcia progress (Site Administrator): przed (pierwszy Start w tygodniu) / po (ostatni Finish) – per pomieszczenie
+  function progressSection(w,mon,sun,auto){
+    var done=function(){ if(!auto) return; var im=[].slice.call(w.document.images), k=0, go=function(){ setTimeout(function(){ w.print(); },400); };
+      if(!im.length) return go(); var t=setTimeout(go,8000); im.forEach(function(i){ var f=function(){ if(++k===im.length){ clearTimeout(t); go(); } }; if(i.complete) f(); else { i.onload=f; i.onerror=f; } }); };
+    apiCall({action:"progressList",from:mon,to:sun}).then(function(j){
+      var R={}, DKO=["Tween Deck","Main Deck","Upper Deck","A Deck","B Deck","Wheelhouse Deck"];
+      (j.photos||[]).forEach(function(p){ var k=p.deck+"|"+p.room, g=R[k]=R[k]||{deck:p.deck,room:p.room,s:null,f:null};
+        var n=parseInt((p.name.match(/_(\d+)\.jpg$/)||[0,0])[1],10)||0; p.n=n;
+        if(p.phase==="finish"){ if(!g.f || p.date>g.f.date || (p.date===g.f.date && n>g.f.n)) g.f=p; }
+        else { if(!g.s || p.date<g.s.date || (p.date===g.s.date && n<g.s.n)) g.s=p; } });
+      var L=Object.keys(R).map(function(k){ return R[k]; }).sort(function(a,b){ var da=DKO.indexOf(a.deck), db=DKO.indexOf(b.deck); da=da<0?99:da; db=db<0?99:db; return (b.s&&b.f?1:0)-(a.s&&a.f?1:0) || da-db || a.room.localeCompare(b.room); }).slice(0,12)
+        .sort(function(a,b){ var da=DKO.indexOf(a.deck), db=DKO.indexOf(b.deck); da=da<0?99:da; db=db<0?99:db; return da-db || a.room.localeCompare(b.room); });
+      var bx=w.document.getElementById("pps"); if(!bx) return;
+      if(!L.length){ bx.innerHTML=""; done(); return; }
+      var fig=function(p,lbl){ return p? '<figure><img src="'+gThumb(p.id,1000)+'"><figcaption><b>'+lbl+'</b> · '+esc(dmy(p.date))+'</figcaption></figure>' : '<figure><div class="nop">No '+lbl.toLowerCase()+' photo this week</div></figure>'; };
+      bx.innerHTML='<h2>Progress photos – before / after</h2>'+L.map(function(g){ return '<div class="pp"><div class="ppt">'+esc(g.deck)+' – '+esc(g.room)+'</div><div class="ph2">'+fig(g.s,"Before")+fig(g.f,"After")+'</div></div>'; }).join(""); done();
+    }).catch(function(e){ var bx=w.document.getElementById("pps"); if(bx) bx.innerHTML='<div class="s">Progress photos unavailable ('+esc(e.message)+').</div>'; done(); });
   }
   var STOP_EN={"Czekamy na permit":"Waiting for permit","Brak materiału":"Material shortage","Brak dostępu / teren zajęty":"No access / area occupied","Czekamy na inne branże":"Waiting for other trades","Alarm / ćwiczenia":"Alarm / drill","Inne":"Other"};
   function toDataURL(b){ return new Promise(function(res){ var r=new FileReader(); r.onload=function(){res(r.result);}; r.onerror=function(){res("");}; r.readAsDataURL(b); }); }
