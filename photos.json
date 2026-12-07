@@ -1,6 +1,6 @@
 {
- "name": "Norway Project – Zdjęcia progress",
- "short_name": "Zdjęcia NP",
+ "name": "Norway Project – Site Administrator",
+ "short_name": "Site Admin NP",
  "start_url": "photos.html",
  "scope": "./",
  "display": "standalone",

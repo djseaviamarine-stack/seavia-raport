@@ -116,6 +116,7 @@
   <button data-t="hist" type="button">Historia</button>
   <button data-t="tasks" type="button">Postęp zadań</button>
   <button data-t="gal" type="button">Zdjęcia progress</button>
+  <button data-t="hr" type="button">Kadry</button>
   <button data-t="backup" type="button">Ustawienia / kopia</button>
 </nav>
 <main>
@@ -256,6 +257,24 @@
     <div class="muted" id="gInfo" style="margin-top:8px"></div>
   </section>
   <div id="gList"></div>
+</div>
+
+<div class="tab" id="tab-hr">
+  <section class="card">
+    <h2>Alkomat i nieobecności <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">wpisuje Site Administrator · informacja wewnętrzna</span></h2>
+    <div class="row" style="flex-wrap:wrap;gap:8px">
+      <span class="muted">od</span><input type="date" id="kFrom" style="width:auto"><span class="muted">do</span><input type="date" id="kTo" style="width:auto">
+      <select id="kRot" style="width:auto"><option value="">Obie rotacje</option><option value="A">Rotacja A</option><option value="B">Rotacja B</option></select>
+      <button class="btn sm g" data-k="7" type="button">7 dni</button><button class="btn sm g" data-k="14" type="button">14 dni</button><button class="btn sm g" data-k="31" type="button">31 dni</button>
+      <button class="btn sm g" id="kLoad" type="button">Odśwież</button>
+      <button class="btn sm" id="kPdfA" type="button">PDF – rejestr badań</button><button class="btn sm" id="kPdfB" type="button">PDF – nieobecności</button>
+    </div>
+    <div class="muted" id="kInfo" style="margin-top:8px"></div>
+    <div class="kpis" id="kKpis" style="margin-top:10px"></div>
+  </section>
+  <section class="card"><h2>Nieobecności – podsumowanie per osoba</h2><table id="kSum"></table></section>
+  <section class="card"><h2>Nieobecności</h2><table id="kAbs"></table></section>
+  <section class="card"><h2>Badania alkomatem <span class="muted" id="kAlInfo" style="text-transform:none;letter-spacing:0;font-weight:400"></span></h2><table id="kAl"></table></section>
 </div>
 
 <div class="tab" id="tab-backup">
@@ -457,7 +476,7 @@
     Object.keys(used).sort().forEach(function(id){ ps.appendChild(el("option",{value:id},id+" · "+tName(id))); });
     ps.value=cur;
     renderPhotos(); renderDayExtras(reps);
-    if(curTab==="hist") renderHist(); if(curTab==="tasks") renderTasks(); if(curTab==="gal") renderGal();
+    if(curTab==="hist") renderHist(); if(curTab==="tasks") renderTasks(); if(curTab==="gal") renderGal(); if(curTab==="hr") renderHr();
   }
   function renderDayExtras(reps){
     var mt=$("matTbl"); mt.innerHTML=""; var h=el("tr"); h.appendChild(el("th",null,"Materiały do zamówienia")); h.appendChild(el("th",null,"Team")); mt.appendChild(h);
@@ -930,7 +949,7 @@
   Array.prototype.forEach.call($("tabs").children,function(b){ b.addEventListener("click",function(){
     curTab=b.getAttribute("data-t");
     Array.prototype.forEach.call($("tabs").children,function(x){ x.classList.toggle("on",x===b); });
-    ["day","hist","tasks","gal","backup"].forEach(function(t){ $("tab-"+t).classList.toggle("on",t===curTab); });
+    ["day","hist","tasks","gal","hr","backup"].forEach(function(t){ $("tab-"+t).classList.toggle("on",t===curTab); });
     render(); window.scrollTo(0,0);
   }); });
   // ---------- galeria zdjęć progress ----------
@@ -978,6 +997,74 @@
   $("gDeck").addEventListener("change",function(){ galRooms(); renderGal(); });
   ["gRoom","gPh","gFrom","gTo"].forEach(function(id){ $(id).addEventListener("change",renderGal); });
   $("gLoad").addEventListener("click",function(){ GAL=null; renderGal(); });
+  // ---------- kadry: alkomat + nieobecności ----------
+  var HR=null, hrKey="", hrLoading=false;
+  function hrRange(){ if(!$("kTo").value){ $("kTo").value=$("day").value||today(); $("kFrom").value=addDays($("kTo").value,-13); } return {from:$("kFrom").value,to:$("kTo").value}; }
+  function hrRotOf(x){ var m=String(x.group||groupOf(x.person)||"").match(/ ([AB])$/); return m?m[1]:""; }
+  function hrLoad(force){
+    if(!st.api){ $("kInfo").textContent="Najpierw połącz panel z serwerem (Ustawienia)."; return; }
+    var r=hrRange(), key=r.from+"|"+r.to; if(!force && HR && hrKey===key) { drawHr(); return; } if(hrLoading) return;
+    hrLoading=true; $("kInfo").textContent="Wczytuję…";
+    apiCall({action:"hrList",from:r.from,to:r.to}).then(function(j){ HR=j.items||[]; hrKey=key; hrLoading=false; drawHr(); })
+      .catch(function(e){ hrLoading=false; $("kInfo").textContent="Błąd: "+e.message; });
+  }
+  function renderHr(){ hrLoad(false); }
+  function hrNum(v){ var x=parseFloat(String(v).replace(",",".")); return isNaN(x)?0:x; }
+  function hrR(v){ return hrNum(v).toFixed(2).replace(".",","); }
+  function hrData(){ var rot=$("kRot").value; var L=(HR||[]).filter(function(x){ return !rot || hrRotOf(x)===rot || !hrRotOf(x); });
+    return {al:L.filter(function(x){ return x.type==="alco"; }).sort(function(a,b){ return (a.date+a.time)<(b.date+b.time)?1:-1; }), ab:L.filter(function(x){ return x.type==="abs"; }).sort(function(a,b){ return a.date<b.date?1:a.date>b.date?-1:String(a.person).localeCompare(b.person,"pl"); })}; }
+  function drawHr(){
+    var D=hrData(), r=hrRange(), pos=D.al.filter(function(x){ return hrNum(x.result)>0; });
+    var days={}; D.al.forEach(function(x){ days[x.date]=1; });
+    var absH=D.ab.reduce(function(a,x){ return a+(hrNum(x.hours)||0); },0);
+    $("kInfo").textContent=dmy(r.from)+" – "+dmy(r.to)+($("kRot").value?" · rotacja "+$("kRot").value:"");
+    var k=$("kKpis"); k.innerHTML="";
+    [["Badań alkomatem",D.al.length],["Dni z badaniami",Object.keys(days).length],["Wyniki dodatnie",pos.length],["Nieobecności",D.ab.length],["L4",D.ab.filter(function(x){ return /L4|Choroba/.test(x.reason); }).length],["Nieusprawiedliwione",D.ab.filter(function(x){ return /Nieuspraw/.test(x.reason); }).length],["Spóźnienia – godz.",fmtH(absH)]]
+      .forEach(function(a,i){ var e=el("div",{"class":"kpi"}); if(i===2&&a[1]) e.style.cssText="background:var(--badbg)"; e.appendChild(el("span",null,a[0])); e.appendChild(el("b",i===2&&a[1]?{style:"color:var(--bad)"}:null,String(a[1]))); k.appendChild(e); });
+    // podsumowanie per osoba
+    var P={}; D.ab.forEach(function(x){ var q=P[x.person]=P[x.person]||{g:x.group||groupOf(x.person),l4:0,sp:0,nu:0,h:0,last:""}; if(/L4|Choroba/.test(x.reason)) q.l4++; else if(/Spóź/.test(x.reason)){ q.sp++; q.h+=hrNum(x.hours); } else q.nu++; if(x.date>q.last) q.last=x.date; });
+    var ts=$("kSum"); ts.innerHTML="<tr><th>Osoba</th><th>Team</th><th style='text-align:right'>L4</th><th style='text-align:right'>Spóźn./wcześniej</th><th style='text-align:right'>Godz.</th><th style='text-align:right'>Nieusprawiedl.</th><th>Ostatnio</th></tr>";
+    var pk=Object.keys(P).sort(function(a,b){ var x=P[a],y=P[b]; return (y.nu*3+y.l4+y.sp)-(x.nu*3+x.l4+x.sp)||a.localeCompare(b,"pl"); });
+    if(!pk.length) ts.innerHTML+="<tr><td colspan='7' class='muted'>Brak nieobecności w tym okresie.</td></tr>";
+    pk.forEach(function(n){ var q=P[n]; ts.innerHTML+="<tr><td><b>"+esc(n)+"</b></td><td>"+esc(q.g)+"</td><td style='text-align:right'>"+(q.l4||"–")+"</td><td style='text-align:right'>"+(q.sp||"–")+"</td><td style='text-align:right'>"+(q.h?fmtH(q.h):"–")+"</td><td style='text-align:right"+(q.nu?";color:var(--bad);font-weight:700":"")+"'>"+(q.nu||"–")+"</td><td>"+esc(dmy(q.last))+"</td></tr>"; });
+    var ta=$("kAbs"); ta.innerHTML="<tr><th>Data</th><th>Osoba</th><th>Team</th><th>Powód</th><th style='text-align:right'>Godz.</th><th>Uwagi</th><th>Wpisał</th></tr>";
+    if(!D.ab.length) ta.innerHTML+="<tr><td colspan='7' class='muted'>Brak wpisów.</td></tr>";
+    D.ab.forEach(function(x){ ta.innerHTML+="<tr><td>"+esc(dmy(x.date))+"</td><td><b>"+esc(x.person)+"</b></td><td>"+esc(x.group||groupOf(x.person))+"</td><td"+(/Nieuspraw/.test(x.reason)?" style='color:var(--bad);font-weight:700'":"")+">"+esc(x.reason)+"</td><td style='text-align:right'>"+(x.hours!==""&&x.hours!=null?fmtH(hrNum(x.hours)):"")+"</td><td>"+esc(x.note||"")+"</td><td class='muted'>"+esc(x.by||"")+"</td></tr>"; });
+    $("kAlInfo").textContent=D.al.length? "· "+D.al.length+" badań, wyniki dodatnie na górze" : "";
+    var tl=$("kAl"); tl.innerHTML="<tr><th>Data</th><th>Godz.</th><th>Osoba</th><th>Team</th><th style='text-align:right'>Wynik ‰</th><th>Podpis</th><th>Badał</th></tr>";
+    if(!D.al.length) tl.innerHTML+="<tr><td colspan='7' class='muted'>Brak badań w tym okresie.</td></tr>";
+    pos.concat(D.al.filter(function(x){ return !(hrNum(x.result)>0); })).forEach(function(x){ var bad=hrNum(x.result)>0;
+      tl.innerHTML+="<tr"+(bad?" style='background:var(--badbg)'":"")+"><td>"+esc(dmy(x.date))+"</td><td>"+esc(x.time||"")+"</td><td><b>"+esc(x.person)+"</b></td><td>"+esc(x.group||groupOf(x.person))+"</td><td style='text-align:right"+(bad?";color:var(--bad);font-weight:700":"")+"'>"+hrR(x.result)+"</td><td>"+(x.signed?"<span style='color:var(--ok)'>✓</span>":"<span class='muted'>brak</span>")+"</td><td class='muted'>"+esc(x.by||"")+"</td></tr>"; });
+  }
+  function hrPdf(kind){
+    if(!HR){ toast("Najpierw wczytaj dane"); return; }
+    var r=hrRange(), w=window.open("","_blank"); if(!w){ toast("Zezwól na wyskakujące okna"); return; }
+    if(kind==="al"){ w.document.write("<p style='font:14px Arial;margin:30px'>Pobieram podpisy…</p>");
+      apiCall({action:"hrList",from:r.from,to:r.to,withSig:true}).then(function(j){ var S={}; (j.items||[]).forEach(function(x){ if(x.sig) S[x.id]=x.sig; }); hrPdfW(kind,w,S); }).catch(function(e){ hrPdfW(kind,w,{}); });
+      return; }
+    hrPdfW(kind,w,{});
+  }
+  function hrPdfW(kind,w,SIGS){
+    var D=hrData(), r=hrRange(), rot=$("kRot").value;
+    var title=kind==="al"?"Rejestr badań trzeźwości (alkomat)":"Rejestr nieobecności", rows="";
+    if(kind==="al"){ var byDay={}; D.al.slice().reverse().forEach(function(x){ (byDay[x.date]=byDay[x.date]||[]).push(x); });
+      Object.keys(byDay).sort().forEach(function(d){ var L=byDay[d].sort(function(a,b){ return String(a.person).localeCompare(b.person,"pl"); });
+        rows+="<tr class='dh'><td colspan='6'>"+dmy(d)+" · zbadanych: "+L.length+(L.some(function(x){ return hrNum(x.result)>0; })?" · ⚠ wynik dodatni":"")+"</td></tr>";
+        L.forEach(function(x){ var bad=hrNum(x.result)>0; rows+="<tr"+(bad?" class='bad'":"")+"><td>"+esc(x.time||"")+"</td><td>"+esc(x.person)+"</td><td>"+esc(x.group||groupOf(x.person))+"</td><td class=r>"+hrR(x.result)+"</td><td class=sg>"+(SIGS[x.id]?"<img src='"+SIGS[x.id]+"'>":"")+"</td><td>"+esc(x.by||"")+"</td></tr>"; }); });
+      rows="<table><tr><th>Godz.</th><th>Osoba</th><th>Team</th><th class=r>Wynik ‰</th><th>Podpis badanego</th><th>Badający</th></tr>"+(rows||"<tr><td colspan=6>Brak badań.</td></tr>")+"</table>";
+    } else {
+      D.ab.slice().reverse().forEach(function(x){ rows+="<tr"+(/Nieuspraw/.test(x.reason)?" class='bad'":"")+"><td>"+dmy(x.date)+"</td><td>"+esc(x.person)+"</td><td>"+esc(x.group||groupOf(x.person))+"</td><td>"+esc(x.reason)+"</td><td class=r>"+(x.hours!==""&&x.hours!=null?fmtH(hrNum(x.hours)):"")+"</td><td>"+esc(x.note||"")+"</td></tr>"; });
+      rows="<table><tr><th>Data</th><th>Osoba</th><th>Team</th><th>Powód</th><th class=r>Godz.</th><th>Uwagi</th></tr>"+(rows||"<tr><td colspan=6>Brak wpisów.</td></tr>")+"</table>";
+    }
+    var html='<!DOCTYPE html><html><head><meta charset="utf-8"><title>'+esc(title)+' '+dmy(r.from)+' – '+dmy(r.to)+'</title><style>body{font:12px/1.4 Arial,sans-serif;color:#1b2430;margin:24px}h1{font-size:18px;margin:0 0 4px;color:#0f2238}.m{color:#6a7686;margin-bottom:12px}table{width:100%;border-collapse:collapse}th{background:#0f2238;color:#fff;text-align:left;padding:6px;font-size:11px}td{padding:5px 6px;border-bottom:1px solid #dfe5ec}.r{text-align:right}tr.dh td{background:#eef2f7;font-weight:700}tr.bad td{color:#c0392b;font-weight:700}td.sg{padding:2px 6px;width:150px}td.sg img{height:34px;display:block}tr{break-inside:avoid}.f{margin-top:14px;color:#6a7686;font-size:10px}@media print{body{margin:10mm}}</style></head><body>'+
+      '<h1>'+esc(title)+'</h1><div class="m">Norway Project · Noble Claus Bachmann · '+dmy(r.from)+' – '+dmy(r.to)+(rot?' · Rotacja '+rot:'')+' · Seavia Marine</div>'+rows+
+      '<div class="f">Dokument wewnętrzny – nie przekazywać klientowi. Wygenerowano '+new Date().toLocaleString("pl-PL")+'.</div><script>window.addEventListener("load",function(){setTimeout(function(){window.print();},400);});<\/script></body></html>';
+    w.document.open(); w.document.write(html); w.document.close();
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("#tab-hr [data-k]"),function(b){ b.addEventListener("click",function(){ $("kTo").value=$("day").value||today(); $("kFrom").value=addDays($("kTo").value,-(parseInt(b.getAttribute("data-k"))-1)); hrLoad(true); }); });
+  ["kFrom","kTo"].forEach(function(id){ $(id).addEventListener("change",function(){ hrLoad(true); }); });
+  $("kRot").addEventListener("change",drawHr); $("kLoad").addEventListener("click",function(){ hrLoad(true); });
+  $("kPdfA").addEventListener("click",function(){ hrPdf("al"); }); $("kPdfB").addEventListener("click",function(){ hrPdf("ab"); });
   function allReps(){ return Object.keys(st.reports).map(function(k){return st.reports[k];}); }
   function addDays(iso,n){ var d=new Date(iso+"T12:00:00"); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); }
   function ddmm(iso){ var p=iso.split("-"); return p[2]+"."+p[1]; }

@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14304f">
 <meta name="robots" content="noindex, nofollow">
-<title>Norway Project – Zdjęcia progress</title>
+<title>Norway Project – Site Administrator</title>
 <link rel="manifest" href="photos.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Zdjęcia NP">
+<meta name="apple-mobile-web-app-title" content="Site Admin NP">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>
   :root{--navy:#14304f;--sea:#2a7ab0;--ink:#1b2430;--muted:#6a7686;--line:#dfe5ec;--bg:#f3f5f8;--ok:#1f8a4c;--warn:#b5651d;--bad:#c0392b;--chip:#eef3f8}
@@ -46,6 +46,21 @@
   .err{color:var(--bad);font-size:14px;margin-top:8px;min-height:18px}
   #toast{position:fixed;left:50%;bottom:100px;transform:translateX(-50%);background:#1b2430;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%;text-align:center;z-index:20}
   #toast.on{opacity:1}
+  .tabs{display:flex;gap:6px;margin:12px 0 0}.tabs button{flex:1;border:1px solid var(--line);background:#fff;border-radius:12px;padding:11px 6px;font:inherit;font-weight:700;font-size:14px;color:var(--muted)}
+  .tabs button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .grp{font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin:14px 0 4px;font-weight:700}
+  .pr{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+  .pr input[type=checkbox]{width:22px;height:22px;flex:none}.pr .nm{flex:1;font-size:15px}.pr .nm small{display:block;color:var(--muted);font-size:12px}
+  .pr input.res{width:84px;flex:none;text-align:center;padding:8px}.pr input.res.bad{border-color:var(--bad);color:var(--bad);font-weight:700}
+  .sigb{flex:none;border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 9px;font:inherit;font-size:13px;color:var(--navy);font-weight:700}
+  .sigb.ok{background:#e5f5ec;border-color:#b9e2c8;color:var(--ok)}
+  .sigw{position:fixed;inset:0;background:rgba(10,20,35,.55);z-index:30;display:none;align-items:center;justify-content:center;padding:12px}
+  .sigw.on{display:flex}.sigw .bx{background:#fff;border-radius:14px;padding:14px;width:100%;max-width:640px}
+  .sigw canvas{width:100%;height:220px;border:1px dashed #9aa7b6;border-radius:10px;touch-action:none;background:#fff;display:block;margin:8px 0}
+  .row2{display:flex;gap:8px}.row2>*{flex:1}
+  select{width:100%;font:inherit;font-size:16px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+  .it{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+  .it.bad{color:var(--bad);font-weight:700}.it button{border:0;background:var(--chip);border-radius:8px;padding:6px 10px;font:inherit;font-size:13px}
 </style>
 </head>
 <body>
@@ -61,6 +76,35 @@
   </section>
 
   <div id="app" style="display:none">
+    <div class="tabs" id="tabs"><button data-t="ph" type="button">📷 Zdjęcia</button><button data-t="al" type="button">🧪 Alkomat</button><button data-t="ab" type="button">🚫 Nieobecności</button></div>
+    <div id="t-al" style="display:none">
+      <section class="card">
+        <h2>Badanie trzeźwości</h2>
+        <div class="row2"><div><label for="alDate">Data</label><input id="alDate" type="date"></div><div><label for="alTime">Godzina</label><input id="alTime" type="time"></div></div>
+        <label>Rotacja</label><div class="seg" id="alRot"><button data-r="A" type="button">A</button><button data-r="B" type="button">B</button></div>
+        <div class="row2" style="margin-top:12px"><button class="btn g" id="alAll" type="button" style="font-size:14px;padding:11px">Zaznacz wszystkich (0,00)</button><button class="btn g" id="alNone" type="button" style="font-size:14px;padding:11px">Odznacz</button></div>
+        <div class="muted" style="margin-top:8px">Zaznacz zbadanych, wpisz wynik w promilach (‰, domyślnie 0,00) i daj badanemu „✍ Podpis” do podpisania palcem. Wynik powyżej 0 wysyła od razu maila do PM.</div>
+        <div id="alList"></div>
+        <button class="btn p" id="alSave" type="button" style="margin-top:12px">Zapisz badania</button>
+      </section>
+      <section class="card"><h2>Zapisane <span id="alDay"></span></h2><div id="alSaved"><span class="muted">…</span></div></section>
+    </div>
+    <div id="t-ab" style="display:none">
+      <section class="card">
+        <h2>Nieobecność / spóźnienie</h2>
+        <label for="abDate">Data</label><input id="abDate" type="date">
+        <label>Rotacja</label><div class="seg" id="abRot"><button data-r="A" type="button">A</button><button data-r="B" type="button">B</button></div>
+        <label for="abPerson">Osoba</label><select id="abPerson"></select>
+        <label>Powód</label><div class="chips" id="abReason"></div>
+        <div id="abHoursBox" style="display:none"><label for="abHours">Ile godzin brakowało</label><input id="abHours" inputmode="decimal" placeholder="np. 1,5"></div>
+        <label for="abNote">Uwagi (opcjonalnie)</label><input id="abNote" placeholder="np. zgłosił rano telefonicznie">
+        <div class="err" id="abErr"></div>
+        <button class="btn p" id="abSave" type="button" style="margin-top:8px">Zapisz</button>
+        <div class="muted" style="margin-top:8px">Informacja wewnętrzna – widzi tylko PM i managerowie. Przy L4 nie wpisuj diagnozy.</div>
+      </section>
+      <section class="card"><h2>Zapisane <span id="abDay"></span></h2><div id="abSaved"><span class="muted">…</span></div></section>
+    </div>
+    <div id="t-ph">
     <section class="card">
       <h2>Kiedy</h2>
       <div class="seg" id="phase"><button data-p="start" type="button">☀️ Start zmiany</button><button data-p="finish" type="button">🌙 Koniec zmiany</button></div>
@@ -93,15 +137,22 @@
       <div class="log" id="log"><span class="muted">Jeszcze nic.</span></div>
       <div class="muted" style="margin-top:8px">Zdjęcia trafiają do SharePoint: Project → Progress → deck → data → Start/Finish, zwykle w ciągu ok. 15–30 min.</div>
     </section>
+    </div>
   </div>
 </main>
 <div class="bar" id="bar" style="display:none"><div><div class="err" id="err" style="min-height:0;margin:0 0 6px"></div><div style="display:flex;gap:8px"><button class="btn g" id="laterBtn" type="button" disabled style="flex:1;font-size:15px">💾 Zapisz, wyślę na Wi-Fi</button><button class="btn p" id="sendBtn" type="button" disabled style="flex:2">Wyślij</button></div></div></div>
 <div id="toast"></div>
+<div class="sigw" id="sigW"><div class="bx">
+  <div style="font-weight:700" id="sigWho"></div><div class="muted" id="sigSub"></div>
+  <canvas id="sigC"></canvas>
+  <div class="row2"><button class="btn g" id="sigClr" type="button" style="font-size:15px">Wyczyść</button><button class="btn g" id="sigNo" type="button" style="font-size:15px">Anuluj</button><button class="btn p" id="sigOk" type="button" style="font-size:15px">Zatwierdź</button></div>
+</div></div>
 <script>
 (function(){
   "use strict";
   var API="https://script.google.com/macros/s/AKfycbxlVqhrnY7FF-OhsoRlJYXpl_slNnabiXe9DsQB92thE4OqDKF81e0r6nN2r86sHdm8/exec";
-  var ROOMS={"Tween Deck": ["Corridor", "Main Staircase", "General Store"], "Main Deck": ["Corridor", "Main Staircase", "Change Room", "Corridor / Bonded Store", "Female Change Room", "Galley", "Laundry", "Mess Room", "Workshops"], "Upper Deck": ["Cabins", "Corridor", "Main Staircase", "Staircase PS", "Staircase STB"], "A Deck": ["Cabins", "Corridor", "Main Staircase", "Staircase PS", "Staircase STB"], "B Deck": ["Cabins", "Corridor", "Main Staircase", "Staircase PS", "Staircase STB"], "Wheelhouse Deck": ["Corridor", "Main Staircase", "Staircase PS", "Staircase STB", "Change Room"]};
+  var ROOMS={"Tween Deck": ["Corridor", "Main Staircase", "General Store"], "Main Deck": ["Corridor", "Main Staircase", "Change Room", "Corridor / Bonded Store", "Female Change Room", "Galley", "Laundry", "Mess Room", "Workshop", "Workshops"], "Upper Deck": ["Cabins", "Corridor", "Main Staircase", "Staircase PS", "Staircase STB"], "A Deck": ["Cabins", "Corridor", "Main Staircase", "Staircase PS", "Staircase STB"], "B Deck": ["Cabins", "Corridor", "Main Staircase", "Staircase PS", "Staircase STB"], "Wheelhouse Deck": ["Corridor", "Main Staircase", "Staircase PS", "Staircase STB", "Change Room"]};
+  var GROUPS={"Team 1 A": [{"n": "Kołakowski Sebastian", "p": "Team Leader 1"}, {"n": "Bzdok Nikodem", "p": "Insulation/Logistics"}, {"n": "Jarmul Marek", "p": "Joiner"}, {"n": "Jędrzejczak Kamil", "p": "Joiner"}, {"n": "Karczewski Martin", "p": "Insulation/Logistics"}, {"n": "Kleszcz Wiesław", "p": "Joiner"}, {"n": "Malinowski Wiktor", "p": "Insulation/Logistics"}, {"n": "Modrzejewski Lukasz", "p": "Joiner"}, {"n": "Mroz Lukasz", "p": "Insulation/Logistics"}, {"n": "Myszk Dominik", "p": "Joiner"}, {"n": "Schmidt Stanisław", "p": "Joiner"}, {"n": "Szymański Maciej", "p": "Insulation/Logistics"}, {"n": "Wollgram Arkadiusz", "p": "Joiner"}, {"n": "Zamlynski Dariusz", "p": "Joiner"}, {"n": "Ziołecki Adrian", "p": "Insulation/Logistics"}], "Team 1 B": [{"n": "Mosoń Piotr", "p": "Team Leader 1"}, {"n": "Czapiewski Patryk", "p": "Joiner"}, {"n": "Giese Rafał", "p": "Joiner"}, {"n": "Janowicz Stanisław", "p": "Joiner"}, {"n": "Januszek Łukasz", "p": "Joiner"}, {"n": "Kocoł Marcin", "p": "Joiner"}, {"n": "Kotaś Igor", "p": "Insulation/Logistics"}, {"n": "Umecki Wojciech", "p": "Joiner"}, {"n": "Łączyński Krzysztof", "p": "Joiner"}], "Team 2 A": [{"n": "Kopal Tomasz", "p": "Team Leader 2"}, {"n": "Bartosinski Robert", "p": "Joiner"}, {"n": "Jabłoński Jakub", "p": "Insulation/Logistics"}, {"n": "Kozlowski Dominik", "p": "Insulation/Logistics"}, {"n": "Nowak Patryk", "p": "Insulation/Logistics"}, {"n": "Piszczek Roman", "p": "Insulation/Logistics"}, {"n": "Sulkowski Seweryn", "p": "Insulation/Logistics"}, {"n": "Talik Jarosław", "p": "Joiner"}, {"n": "Tomaszewski Robert", "p": "Joiner"}, {"n": "Webb Andrzej", "p": "Joiner"}, {"n": "Wiecaszek Przemyslaw", "p": "Insulation/Logistics"}, {"n": "Wydurski Mateusz", "p": "Insulation/Logistics"}, {"n": "Żurawski Arkadiusz", "p": "Joiner"}], "Team 2 B": [{"n": "Jędrzejczak Tomasz", "p": "Team Leader 2"}, {"n": "Bronk Paweł", "p": "Joiner"}, {"n": "Grzesiak Remigiusz", "p": "Insulation/Logistics"}, {"n": "Górzyński Błażej", "p": "Insulation/Logistics"}, {"n": "Jahnke Kamil", "p": "Joiner"}, {"n": "Jędrzejczak Łukasz", "p": "Joiner"}, {"n": "Kalisz Kacper", "p": "Insulation/Logistics"}, {"n": "Pikul Gabor", "p": "Insulation/Logistics"}, {"n": "Sadowski Adrian", "p": "Insulation/Logistics"}, {"n": "Sadowski Rafał", "p": "Joiner"}, {"n": "Sinkiewicz Dawid", "p": "Joiner"}, {"n": "Smoliński Piotr", "p": "Joiner"}, {"n": "Właszyn Piotr", "p": "Insulation/Logistics"}], "Team 3 A": [{"n": "Bryks Daniel", "p": "Team Leader 3"}, {"n": "Falk Piotr", "p": "Insulation/Logistics"}, {"n": "Kasprzyk Marcin", "p": "Joiner"}, {"n": "Kozakiewicz Wiktor", "p": "Insulation/Logistics"}, {"n": "Kusek Dariusz", "p": "Joiner"}, {"n": "Mika Kacper", "p": "Insulation/Logistics"}, {"n": "Minkiewicz Piotr", "p": "Joiner"}, {"n": "Piotrowski Wojciech", "p": "Insulation/Logistics"}, {"n": "Piwowarczyk Bartosz", "p": "Joiner"}, {"n": "Piwowarczyk Piotr", "p": "Joiner"}, {"n": "Pociask Mikolaj", "p": "Insulation/Logistics"}, {"n": "Schmidt Jarosław", "p": "Insulation/Logistics"}, {"n": "Serafin Mirosław", "p": "Joiner"}, {"n": "Wojciechowski Konrad", "p": "Joiner"}, {"n": "Wojciechowski Mariusz", "p": "Joiner"}], "Team 3 B": [{"n": "Dziubek Jacek", "p": "Team Leader 3"}, {"n": "Bryk Wojciech", "p": "Insulation/Logistics"}, {"n": "Choroś Andrzej", "p": "Joiner"}, {"n": "Dettlaff Konrad", "p": "Joiner"}, {"n": "Dziubek Michał", "p": "Joiner"}, {"n": "Kozaczków Marcel", "p": "Insulation/Logistics"}, {"n": "Szumański Rafał", "p": "Joiner"}, {"n": "Szymkowiak Mariusz", "p": "Joiner"}, {"n": "Twardowski Krzysztof", "p": "Joiner"}, {"n": "Wojciechowski Tomasz", "p": "Insulation/Logistics"}, {"n": "Włodarczyk Jakub", "p": "Insulation/Logistics"}], "Management": [{"n": "Dawid Jawniak", "p": "Project Manager"}, {"n": "Konkol Jarosław", "p": "Foreman"}, {"n": "Kopal Mateusz", "p": "Site Administrator"}, {"n": "Kuzyk Tomasz", "p": "Site Administrator"}, {"n": "Ogrodnik Przemysław", "p": "Foreman"}]};
   var DECKS=["Tween Deck","Main Deck","Upper Deck","A Deck","B Deck","Wheelhouse Deck"];
   var PL={"Cabins":"Kabiny","Corridor":"Korytarz","Main Staircase":"Główna klatka schodowa","Staircase PS":"Klatka PS","Staircase STB":"Klatka STB","Galley":"Galley (kuchnia)","Mess Room":"Mesa","Workshops":"Warsztaty","Laundry":"Pralnia","Change Room":"Szatnia"};
   function $(id){ return document.getElementById(id); }
@@ -118,7 +169,7 @@
 
   // ---- logowanie ----
   function showLogin(){ $("loginCard").style.display="block"; $("app").style.display="none"; $("bar").style.display="none"; $("logoutBtn").style.display="none"; }
-  function showApp(){ $("loginCard").style.display="none"; $("app").style.display="block"; $("bar").style.display="block"; $("logoutBtn").style.display="block"; $("who").textContent=S.name+" · Norway Project"; render(); refreshQueue(); }
+  function showApp(){ $("loginCard").style.display="none"; $("app").style.display="block"; $("bar").style.display="block"; $("logoutBtn").style.display="block"; $("who").textContent=S.name+" · Norway Project"; render(); refreshQueue(); showTab(curTab); hrFlush(true); }
   $("lgBtn").addEventListener("click",function(){
     var login=$("lg").value.trim().toLowerCase(), pin=$("pin").value.trim();
     if(!login||!pin){ $("lgErr").textContent="Wpisz login i PIN."; return; }
@@ -248,6 +299,128 @@
   function logAdd(m,names){ var l=logGet(); l.push({d:today(),t:new Date().toTimeString().slice(0,5),deck:m.deck,room:m.room,phase:m.phase,n:names.length,first:names[0]||"",last:names[names.length-1]||""}); try{ localStorage.setItem("seavia-photo-log",JSON.stringify(l)); }catch(e){} renderLog(); }
   function renderLog(){ var lg=$("log"), l=logGet(); lg.innerHTML=""; if(!l.length){ lg.appendChild(el("span",{"class":"muted"},"Jeszcze nic.")); return; }
     l.slice().reverse().forEach(function(x){ lg.appendChild(el("div",null,x.t+" · "+x.deck+" · "+(PL[x.room]||x.room)+" · "+(x.phase==="start"?"start":"koniec")+" · "+x.n+" zdj. ("+x.first+(x.n>1?" … "+x.last:"")+")")); }); }
+
+  // ---- zakładki ----
+  var curTab="ph"; try{ curTab=localStorage.getItem("seavia-site-tab")||"ph"; }catch(e){}
+  function showTab(t){ curTab=t; try{ localStorage.setItem("seavia-site-tab",t); }catch(e){}
+    ["ph","al","ab"].forEach(function(x){ $("t-"+x).style.display=x===t?"block":"none"; });
+    Array.prototype.forEach.call(document.querySelectorAll("#tabs button"),function(b){ b.classList.toggle("on",b.getAttribute("data-t")===t); });
+    $("bar").style.display=t==="ph"?"block":"none"; document.querySelector("header .t").textContent=t==="ph"?"Zdjęcia progress":t==="al"?"Alkomat":"Nieobecności";
+    if(t==="al") renderAl(); if(t==="ab") renderAb(); window.scrollTo(0,0); }
+  Array.prototype.forEach.call(document.querySelectorAll("#tabs button"),function(b){ b.addEventListener("click",function(){ showTab(b.getAttribute("data-t")); }); });
+
+  // ---- kadry: wspólne ----
+  var ROT="A"; try{ ROT=localStorage.getItem("seavia-site-rot")||"A"; }catch(e){}
+  function rotGroups(){ return Object.keys(GROUPS).filter(function(g){ var m=g.match(/ ([AB])$/); return m? m[1]===ROT : true; }).sort(function(a,b){ var ma=/ [AB]$/.test(a), mb=/ [AB]$/.test(b); return (ma===mb? a.localeCompare(b,"pl",{numeric:true}) : ma?-1:1); }); }
+  function setRot(r){ ROT=r; try{ localStorage.setItem("seavia-site-rot",r); }catch(e){} }
+  function segRot(id,cb){ Array.prototype.forEach.call(document.querySelectorAll("#"+id+" button"),function(b){ b.classList.toggle("on",b.getAttribute("data-r")===ROT); b.onclick=function(){ setRot(b.getAttribute("data-r")); cb(); }; }); }
+  function nowHM(){ var d=new Date(); return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); }
+  function num(v){ var x=parseFloat(String(v).replace(",",".")); return isNaN(x)?0:x; }
+  function fmtR(v){ return num(v).toFixed(2).replace(".",","); }
+  function hrQ(){ try{ return JSON.parse(localStorage.getItem("seavia-hr-queue")||"[]"); }catch(e){ return []; } }
+  function hrQset(a){ try{ localStorage.setItem("seavia-hr-queue",JSON.stringify(a)); }catch(e){} }
+  function hrSend(items){ return post({action:"hrSave",auth:{login:S.login,pin:S.pin},items:items}).then(function(j){ if(!j.ok) throw new Error(j.error||"błąd"); return j; }); }
+  function hrSaveItems(items){ // najpierw zapis lokalny, potem wysyłka – nic nie ginie bez internetu
+    hrQset(hrQ().concat(items));
+    return hrFlush(false);
+  }
+  var hrBusy=false;
+  function hrFlush(quiet){ var q=hrQ(); if(!q.length||hrBusy||!S) return Promise.resolve(0); hrBusy=true;
+    return hrSend(q).then(function(j){ var sent={}; q.forEach(function(x){ sent[x.cid]=1; }); hrQset(hrQ().filter(function(x){ return !sent[x.cid]; })); hrBusy=false; if(!quiet) toast("Zapisano ✓"); return q.length; })
+      .catch(function(e){ hrBusy=false; if(/uprawnie|Zły login/i.test(String(e.message))){ toast(e.message); return 0; } if(!quiet) toast("Brak internetu – zapisane w telefonie, wyślą się później"); return 0; })
+      .then(function(n){ if(curTab==="al") loadSaved("al"); if(curTab==="ab") loadSaved("ab"); return n; }); }
+  window.addEventListener("online",function(){ hrFlush(true); });
+  function cid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+  function groupOf(n){ for(var g in GROUPS) if(GROUPS[g].some(function(p){ return p.n===n; })) return g; return ""; }
+  function loadSaved(kind){
+    var date=$(kind==="al"?"alDate":"abDate").value||today(), box=$(kind==="al"?"alSaved":"abSaved"); $(kind==="al"?"alDay":"abDay").textContent=dmy(date);
+    var pend=hrQ().filter(function(x){ return x.date===date && x.type===(kind==="al"?"alco":"abs"); });
+    var draw=function(items){ box.innerHTML="";
+      var all=items.filter(function(x){ return x.type===(kind==="al"?"alco":"abs"); }).sort(function(a,b){ return String(a.person).localeCompare(b.person,"pl"); });
+      pend.forEach(function(x){ all.push(Object.assign({pend:1},x)); });
+      if(!all.length){ box.appendChild(el("span",{"class":"muted"},"Brak wpisów.")); return; }
+      if(kind==="al") box.appendChild(el("div",{"class":"muted",style:"margin-bottom:4px"},"Zbadanych: "+all.length+(all.some(function(x){ return num(x.result)>0; })?" · ⚠ są wyniki dodatnie":"")));
+      all.forEach(function(x){ var bad=kind==="al"&&num(x.result)>0, d=el("div",{"class":"it"+(bad?" bad":"")});
+        d.appendChild(el("span",null, kind==="al" ? (x.time?x.time+" · ":"")+x.person+" – "+fmtR(x.result)+" ‰"+(x.signed||x.sig?" ✍":"") : x.person+" – "+x.reason+(x.hours!==""&&x.hours!=null?" ("+String(x.hours).replace(".",",")+" h)":"")+(x.note?" · "+x.note:"")));
+        if(x.pend) d.appendChild(el("span",{"class":"muted"},"⏳ czeka"));
+        else if(x.by===S.name||S.role!=="site"){ var b=el("button",{type:"button"},"Usuń"); b.onclick=function(){ if(!confirm("Usunąć wpis: "+x.person+"?")) return; post({action:"hrDelete",auth:{login:S.login,pin:S.pin},id:x.id}).then(function(j){ toast(j.ok?"Usunięto":(j.error||"Błąd")); loadSaved(kind); }).catch(function(){ toast("Brak internetu"); }); }; d.appendChild(b); }
+        box.appendChild(d); }); };
+    draw([]); box.insertBefore(el("span",{"class":"muted"},"Wczytuję…"),box.firstChild);
+    post({action:"hrList",auth:{login:S.login,pin:S.pin},from:date,to:date}).then(function(j){ draw(j.ok?j.items:[]); }).catch(function(){ draw([]); });
+  }
+
+  // ---- alkomat ----
+  var AL={}; // name -> {on,res}
+  $("alDate").value=today(); $("alTime").value=nowHM();
+  $("alDate").addEventListener("change",function(){ loadSaved("al"); });
+  function renderAl(){
+    segRot("alRot",renderAl);
+    var box=$("alList"); box.innerHTML="";
+    rotGroups().forEach(function(g){ box.appendChild(el("div",{"class":"grp"},g));
+      GROUPS[g].forEach(function(p){ var a=AL[p.n]||(AL[p.n]={on:false,res:"0,00"});
+        var r=el("label",{"class":"pr"}), cb=el("input",{type:"checkbox"}); cb.checked=a.on;
+        var nm=el("span",{"class":"nm"},p.n); nm.appendChild(el("small",null,p.p||""));
+        var inp=el("input",{"class":"res"+(num(a.res)>0?" bad":""),inputmode:"decimal",value:a.res}); inp.style.visibility=a.on?"visible":"hidden";
+        var sb=el("button",{type:"button","class":"sigb"+(a.sig?" ok":"")},a.sig?"✓ Podpis":"✍ Podpis"); sb.style.visibility=a.on?"visible":"hidden";
+        sb.onclick=function(e){ e.preventDefault(); e.stopPropagation(); sigOpen(p.n,a,function(){ renderAl(); }); };
+        cb.onchange=function(){ a.on=cb.checked; inp.style.visibility=a.on?"visible":"hidden"; sb.style.visibility=a.on?"visible":"hidden"; alBtn(); };
+        inp.oninput=function(){ a.res=inp.value; inp.classList.toggle("bad",num(a.res)>0); };
+        inp.onclick=function(e){ e.preventDefault(); inp.focus(); };
+        r.appendChild(cb); r.appendChild(nm); r.appendChild(inp); r.appendChild(sb); box.appendChild(r); }); });
+    alBtn(); loadSaved("al");
+  }
+  function alChecked(){ var n=[]; rotGroups().forEach(function(g){ GROUPS[g].forEach(function(p){ if(AL[p.n]&&AL[p.n].on) n.push({p:p,g:g,a:AL[p.n]}); }); }); return n; }
+  function alBtn(){ var L=alChecked(), n=L.length, s=L.filter(function(x){ return x.a.sig; }).length; $("alSave").textContent=n?"Zapisz badania ("+n+(n?" · podpisy "+s+"/"+n:"")+")":"Zapisz badania"; $("alSave").disabled=!n; }
+  // ---- podpis palcem ----
+  var SIG={cv:null,ctx:null,drawn:false,cb:null,a:null};
+  function sigOpen(name,a,cb){ SIG.a=a; SIG.cb=cb; $("sigWho").textContent=name; $("sigSub").textContent="Wynik: "+fmtR(a.res)+" ‰ · podpisz palcem w ramce"; $("sigW").classList.add("on");
+    var c=$("sigC"), r=c.getBoundingClientRect(), k=window.devicePixelRatio||1; c.width=Math.round(r.width*k); c.height=Math.round(r.height*k);
+    var x=c.getContext("2d"); x.scale(k,k); x.lineWidth=2.4; x.lineCap="round"; x.lineJoin="round"; x.strokeStyle="#0f2238"; SIG.cv=c; SIG.ctx=x; SIG.drawn=false;
+    if(a.sig){ var im=new Image(); im.onload=function(){ x.drawImage(im,0,0,r.width,r.height); SIG.drawn=true; }; im.src=a.sig; } }
+  (function(){ var c=$("sigC"), down=false, last=null;
+    function pt(e){ var r=c.getBoundingClientRect(); return {x:e.clientX-r.left,y:e.clientY-r.top}; }
+    c.addEventListener("pointerdown",function(e){ down=true; last=pt(e); c.setPointerCapture(e.pointerId); SIG.ctx.beginPath(); SIG.ctx.arc(last.x,last.y,1.1,0,6.3); SIG.ctx.fillStyle="#0f2238"; SIG.ctx.fill(); SIG.drawn=true; e.preventDefault(); });
+    c.addEventListener("pointermove",function(e){ if(!down) return; var p=pt(e); SIG.ctx.beginPath(); SIG.ctx.moveTo(last.x,last.y); SIG.ctx.lineTo(p.x,p.y); SIG.ctx.stroke(); last=p; e.preventDefault(); });
+    ["pointerup","pointercancel","pointerleave"].forEach(function(t){ c.addEventListener(t,function(){ down=false; }); });
+  })();
+  $("sigClr").onclick=function(){ var c=SIG.cv; SIG.ctx.save(); SIG.ctx.setTransform(1,0,0,1,0,0); SIG.ctx.clearRect(0,0,c.width,c.height); SIG.ctx.restore(); SIG.drawn=false; };
+  $("sigNo").onclick=function(){ $("sigW").classList.remove("on"); };
+  $("sigOk").onclick=function(){
+    if(!SIG.drawn){ toast("Brak podpisu – podpisz w ramce"); return; }
+    var c=SIG.cv, o=document.createElement("canvas"); o.width=360; o.height=Math.round(360*c.height/c.width);
+    var x=o.getContext("2d"); x.fillStyle="#fff"; x.fillRect(0,0,o.width,o.height); x.drawImage(c,0,0,o.width,o.height);
+    SIG.a.sig=o.toDataURL("image/png"); $("sigW").classList.remove("on"); if(SIG.cb) SIG.cb(); };
+  $("alSave").onclick=function(){
+    var L=alChecked(); if(!L.length) return;
+    var pos=L.filter(function(x){ return num(x.a.res)>0; }), noSig=L.filter(function(x){ return !x.a.sig; });
+    if(noSig.length && !confirm("Bez podpisu: "+noSig.length+" z "+L.length+(noSig.length<=6?"\n"+noSig.map(function(x){ return x.p.n; }).join("\n"):"")+"\n\nZapisać mimo to?")) return;
+    if(pos.length && !confirm("Wynik dodatni:\n"+pos.map(function(x){ return x.p.n+" – "+fmtR(x.a.res)+" ‰"; }).join("\n")+"\n\nZapisać? PM dostanie maila.")) return;
+    var date=$("alDate").value||today(), time=$("alTime").value||nowHM();
+    hrSaveItems(L.map(function(x){ return {cid:cid(),type:"alco",date:date,time:time,person:x.p.n,group:x.g,result:num(x.a.res),sig:x.a.sig||""}; }));
+    AL={}; $("alTime").value=nowHM(); renderAl();
+  };
+  $("alAll").onclick=function(){ rotGroups().forEach(function(g){ GROUPS[g].forEach(function(p){ AL[p.n]={on:true,res:(AL[p.n]&&AL[p.n].res)||"0,00"}; }); }); renderAl(); };
+  $("alNone").onclick=function(){ AL={}; renderAl(); };
+
+  // ---- nieobecności ----
+  var REASONS=["Choroba / L4","Spóźnienie / zejście wcześniej","Nieusprawiedliwiona"], abReason="";
+  $("abDate").value=today(); $("abDate").addEventListener("change",function(){ loadSaved("ab"); });
+  function renderAb(){
+    segRot("abRot",renderAb);
+    var sel=$("abPerson"), cur=sel.value; sel.innerHTML='<option value="">– wybierz –</option>';
+    rotGroups().forEach(function(g){ var og=el("optgroup",{label:g}); GROUPS[g].forEach(function(p){ var o=el("option",{value:p.n},p.n); if(p.n===cur) o.selected=true; og.appendChild(o); }); sel.appendChild(og); });
+    var rc=$("abReason"); rc.innerHTML=""; REASONS.forEach(function(r){ var c=el("span",{"class":"chip"+(abReason===r?" on":"")},r); c.onclick=function(){ abReason=r; renderAbReason(); }; rc.appendChild(c); });
+    renderAbReason(); loadSaved("ab");
+  }
+  function renderAbReason(){ Array.prototype.forEach.call(document.querySelectorAll("#abReason .chip"),function(c){ c.classList.toggle("on",c.textContent===abReason); }); $("abHoursBox").style.display=/Spóźnienie/.test(abReason)?"block":"none"; }
+  $("abSave").onclick=function(){
+    var person=$("abPerson").value, err=$("abErr"); err.textContent="";
+    if(!person){ err.textContent="Wybierz osobę."; return; } if(!abReason){ err.textContent="Wybierz powód."; return; }
+    var h=/Spóźnienie/.test(abReason)? $("abHours").value : ""; if(/Spóźnienie/.test(abReason)&&!h){ err.textContent="Wpisz, ile godzin brakowało."; return; }
+    hrSaveItems([{cid:cid(),type:"abs",date:$("abDate").value||today(),person:person,group:groupOf(person),reason:abReason,hours:h===""?"":num(h),note:$("abNote").value.trim()}]);
+    $("abPerson").value=""; $("abNote").value=""; $("abHours").value=""; abReason=""; renderAbReason();
+  };
+
 
   if("serviceWorker" in navigator){ navigator.serviceWorker.register("sw.js").catch(function(){}); }
   if(S) { showApp(); if(autoOk()) flushQueue(true); } else showLogin();
