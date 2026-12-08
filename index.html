@@ -369,7 +369,7 @@
   var TOOLBOX_H = 0.5;
   var QUICK_HOURS = [10, 7, 5, 4.5, 4, 2.5, 1];
 
-  var APP_VERSION = "08.12.2026 07:00";
+  var APP_VERSION = "08.12.2026 08:30";
   var BUILD_TS = 1796480828194;   // kiedy lista zadań w pliku była aktualna – starsza lista z linku jest ignorowana
   var DATA = JSON.parse(document.getElementById("app-data").textContent);
   var GROUPS = DATA.groups, TASKS = DATA.tasks;
@@ -1066,6 +1066,8 @@
     if(!API) return;
     if(!SESSION){ $("sheet").classList.remove("open"); showLogin(); return; }
     var btn=$("apiBtn"), info=$("apiInfo");
+    var td=new Date(), tds=td.getFullYear()+"-"+("0"+(td.getMonth()+1)).slice(-2)+"-"+("0"+td.getDate()).slice(-2), dv=$("date").value;
+    if(dv && dv!==tds && !confirm("Raport ma datę "+dv.split("-").reverse().join(".")+", a dziś jest "+tds.split("-").reverse().join(".")+".\n\nNa pewno wysłać z tą datą?")) return;
     btn.disabled=true; btn.textContent="Wysyłam…"; info.style.color="var(--muted)"; info.textContent="Nie zamykaj aplikacji.";
     var list=allPhotos();
     Promise.all(list.map(function(p){ return PH.get(p.id).then(function(b){ return b? blobB64(b).then(function(d){ return {name:p.name,task:p.task,data:d}; }) : null; }); }))
@@ -1080,6 +1082,7 @@
       var t=new Date(), hm=("0"+t.getHours()).slice(-2)+":"+("0"+t.getMinutes()).slice(-2);
       state.sent=state.sent||{}; state.sent[$("date").value]=hm; save();
       btn.textContent="✓ Wysłano"; info.style.color="var(--ok)";
+      if(j.locked){ btn.textContent="⚠ Nie zmieniono"; info.style.color="var(--bad)"; info.textContent="Raport z tego dnia został już "+(j.edited?"poprawiony":"zatwierdzony")+" przez foremana"+(j.by?" ("+j.by+")":"")+" – Twoja nowa wersja go NIE zastąpiła. Jeśli coś trzeba zmienić, zadzwoń do foremana."; toast("Raport już zatwierdzony przez foremana"); return; }
       info.textContent = j.duplicate ? "✓ Ten raport był już w biurze – nic się nie zmieniło." : "✓ Raport dotarł do biura ("+hm+")"+(j.photos?" · zdjęcia: "+j.photos:"")+". Możesz zamknąć.";
       toast("Wysłano do biura"); setTimeout(loadQty,1500);
     })

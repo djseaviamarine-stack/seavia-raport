@@ -584,7 +584,7 @@
     var ed=el("button",{"class":"btn g",type:"button"},"✎ Edytuj");
     ed.addEventListener("click",function(){
       if(r.imported && !confirm("Ten raport jest już w Excelu. Zmiany NIE trafią tam same – trzeba je poprawić ręcznie w Daily Log. Edytować mimo to?")) return;
-      editId=r.id; draft=r.rows.map(function(x){ return Object.assign({},x); }); openId[r.id]=true; render();
+      editId=r.id; draft=r.rows.map(function(x){ return Object.assign({},x); }); draftQ=(r.qty||[]).map(function(x){ return Object.assign({},x); }); draftS=(r.stop||[]).map(function(x){ return Object.assign({},x); }); openId[r.id]=true; render();
     });
     a.appendChild(ok); a.appendChild(fx); a.appendChild(ed); a.appendChild(wa); a.appendChild(del);
     bd.appendChild(a);
@@ -593,11 +593,11 @@
   }
   var openId={};
   // ---------- edycja raportu ----------
-  var editId=null, draft=[];
+  var editId=null, draft=[], draftQ=[], draftS=[];
   function allPeople(){ var o=[]; Object.keys(GROUPS).forEach(function(g){ GROUPS[g].forEach(function(p){ if(o.indexOf(p.n)<0) o.push(p.n); }); }); return o.sort(); }
   function editor(r){
     var box=el("div");
-    box.appendChild(el("div",{"class":"edbar"},"Edycja raportu · zmień osoby, zadania, godziny · zaznacz kilka wierszy, żeby zmienić je naraz · „Zapisz” zapisze też w Google"));
+    box.appendChild(el("div",{"class":"edbar"},"Edycja raportu · osoby, zadania, godziny, ilości (m², mb, szt., kabiny) i postoje · zaznacz kilka wierszy, żeby zmienić je naraz · „Zapisz” zapisze w Google – nowsza wersja od TL już tego nie nadpisze"));
     var people=allPeople(), tids=TASKS.map(function(x){return x.id;});
     var nSel=draft.filter(function(x){return x._sel;}).length;
     // ---- pasek zmian zbiorczych ----
@@ -660,6 +660,36 @@
     box.appendChild(t);
     var sum=draft.reduce(function(a,x){return a+(x.h||0);},0);
     box.appendChild(el("div",{"class":"muted",style:"margin:6px 0"},draft.length+" wierszy · "+fmtH(sum)+" h"));
+    // ---- ilości wykonane ----
+    var used=[]; draft.forEach(function(x){ if(used.indexOf(x.task)<0 && !/^T-(LEA|LOG|SUP|FW)$/.test(x.task)) used.push(x.task); });
+    var tOpt=function(cur){ var s=el("select"); s.style.maxWidth="300px"; var L=used.slice(); if(cur&&L.indexOf(cur)<0) L.unshift(cur); tids.forEach(function(id){ if(L.indexOf(id)<0) L.push(id); }); L.forEach(function(id){ s.appendChild(el("option",{value:id},id+(tName(id)?" · "+tName(id):""))); }); if(cur) s.value=cur; return s; };
+    box.appendChild(el("h3",{style:"margin:14px 0 4px;font-size:14px"},"Ilości wykonane (m², mb, szt., kabiny)"));
+    var tq=el("table",{"class":"ed"}), hq=el("tr"); ["Zadanie","Ilość","Jedn.",""].forEach(function(x){ hq.appendChild(el("th",null,x)); }); tq.appendChild(hq);
+    draftQ.forEach(function(m,i){ var tr=el("tr");
+      var st2=tOpt(m.task); st2.addEventListener("change",function(){ m.task=st2.value; var tk=TASKS.filter(function(x){ return x.id===m.task; })[0]; if(tk&&tk.unit&&!m.unit){ m.unit=tk.unit; render(); } });
+      var q=el("input",{type:"text",inputmode:"decimal",style:"width:90px"}); q.value=String(m.q==null?"":m.q).replace(".",","); q.addEventListener("input",function(){ m.q=parseFloat(String(q.value).replace(",","."))||0; });
+      var u=el("select"); ["m2","mb","szt","kab"].forEach(function(x){ u.appendChild(el("option",{value:x},unitPL(x))); }); u.value=({"m²":"m2","m":"mb","pcs":"szt","cabin":"kab","cabins":"kab"})[m.unit]||m.unit||"m2"; m.unit=u.value; u.addEventListener("change",function(){ m.unit=u.value; });
+      var dq=el("button",{"class":"x",type:"button",title:"Usuń"},"×"); dq.addEventListener("click",function(){ draftQ.splice(i,1); render(); });
+      [st2,q,u,dq].forEach(function(e){ var td=el("td"); td.appendChild(e); tr.appendChild(td); }); tq.appendChild(tr); });
+    if(!draftQ.length){ var eq=el("tr"); eq.appendChild(el("td",{colspan:"4","class":"muted"},"Brak wpisanych ilości.")); tq.appendChild(eq); }
+    box.appendChild(tq);
+    var aq=el("button",{"class":"btn g sm",type:"button",style:"margin-top:6px"},"+ Dodaj ilość"); aq.addEventListener("click",function(){ var t0=used[0]||tids[0], tk=TASKS.filter(function(x){ return x.id===t0; })[0]; draftQ.push({task:t0,q:0,unit:(tk&&tk.unit)||"m2"}); render(); });
+    box.appendChild(aq);
+    // ---- postoje ----
+    box.appendChild(el("h3",{style:"margin:14px 0 4px;font-size:14px"},"Postoje"));
+    var ts=el("table",{"class":"ed"}), hs=el("tr"); ["Zadanie","Godz.","Osób","Powód","Wyjaśnienie",""].forEach(function(x){ hs.appendChild(el("th",null,x)); }); ts.appendChild(hs);
+    draftS.forEach(function(m,i){ var tr=el("tr");
+      var st3=tOpt(m.task); st3.addEventListener("change",function(){ m.task=st3.value; });
+      var h3=el("input",{type:"text",inputmode:"decimal",style:"width:60px"}); h3.value=String(m.h||"").replace(".",","); h3.addEventListener("input",function(){ m.h=parseFloat(String(h3.value).replace(",","."))||0; });
+      var n3=el("input",{type:"number",min:"1",max:"60",style:"width:60px"}); n3.value=m.n||1; n3.addEventListener("input",function(){ m.n=parseInt(n3.value,10)||1; });
+      var w3=el("select"); var RS=Object.keys(STOP_EN); if(m.why&&RS.indexOf(m.why)<0) RS.unshift(m.why); RS.forEach(function(x){ w3.appendChild(el("option",{value:x},x)); }); w3.value=m.why||RS[0]; m.why=w3.value; w3.addEventListener("change",function(){ m.why=w3.value; });
+      var d3=el("input",{type:"text",style:"width:220px"}); d3.value=m.desc||""; d3.addEventListener("input",function(){ m.desc=d3.value.replace(/[;\n]/g,","); });
+      var x3=el("button",{"class":"x",type:"button",title:"Usuń"},"×"); x3.addEventListener("click",function(){ draftS.splice(i,1); render(); });
+      [st3,h3,n3,w3,d3,x3].forEach(function(e){ var td=el("td"); td.appendChild(e); tr.appendChild(td); }); ts.appendChild(tr); });
+    if(!draftS.length){ var es=el("tr"); es.appendChild(el("td",{colspan:"6","class":"muted"},"Brak postojów.")); ts.appendChild(es); }
+    box.appendChild(ts);
+    var as=el("button",{"class":"btn g sm",type:"button",style:"margin-top:6px"},"+ Dodaj postój"); as.addEventListener("click",function(){ draftS.push({task:used[0]||tids[0],h:1,n:1,why:Object.keys(STOP_EN)[0],desc:""}); render(); });
+    box.appendChild(as);
     var acts=el("div",{"class":"acts"});
     var add=el("button",{"class":"btn g",type:"button"},"+ Dodaj wiersz");
     add.addEventListener("click",function(){ var last=draft[draft.length-1]||{}; draft.push({date:r.date,emp:last.emp||people[0],task:last.task||tids[0],h:last.h||9.5,act:"",det:"",notes:"",status:"",pct:"",proj:""}); render(); });
@@ -667,7 +697,10 @@
     sv.addEventListener("click",function(){
       var bad=draft.filter(function(x){ return !(x.h>0 && x.h<=24); });
       if(bad.length){ toast("Popraw godziny (0,5–24)"); return; }
+      if(draftQ.some(function(m){ return !(m.q>0); })){ toast("Wpisz ilość większą od 0 (albo usuń wiersz)"); return; }
+      if(draftS.some(function(m){ return !(m.h>0 && m.h<=24) || !String(m.desc||"").trim(); })){ toast("Postój: podaj godziny i wyjaśnienie"); return; }
       r.rows=draft.map(function(x){ delete x._sel; x.date=r.date; return x; });
+      r.qty=draftQ.map(function(m){ return {task:m.task,q:m.q,unit:m.unit}; }); r.stop=draftS.map(function(m){ return {task:m.task,h:m.h,n:m.n,why:m.why,desc:m.desc||""}; });
       var t2=new Date(); r.edited=true; r.editedAt=t2.toLocaleString("pl-PL");
       editId=null; save(); render(); toast("Zapisano");
       pushEdit(r);
