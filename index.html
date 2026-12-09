@@ -403,8 +403,8 @@
   var TOOLBOX_H = 0.5;
   var QUICK_HOURS = [10, 7, 5, 4.5, 4, 2.5, 1];
 
-  var APP_VERSION = "09.12.2026 07:58";
-  var BUILD_TS = 1796799525914;   // kiedy lista zadań w pliku była aktualna – starsza lista z linku jest ignorowana
+  var APP_VERSION = "09.12.2026 08:46";
+  var BUILD_TS = 1796802360733;   // kiedy lista zadań w pliku była aktualna – starsza lista z linku jest ignorowana
   var DATA = JSON.parse(document.getElementById("app-data").textContent);
   var GROUPS = DATA.groups, TASKS = DATA.tasks;
   var PLAN_DATE = "";
@@ -630,7 +630,12 @@
   function guessGroup(name){ for(var g in GROUPS) for(var i=0;i<GROUPS[g].length;i++) if(GROUPS[g][i].n===name) return g; return ""; }
 
   rep.addEventListener("change", function(){ state.reporter=rep.value; var g=guessGroup(rep.value); if(g && g!==grp.value){ grp.value=g; state.group=g; selected=[]; renderEntries(); } save(); });
-  $("date").addEventListener("change", function(){ state.date=$("date").value; save(); renderRepeat(); });
+  $("date").addEventListener("change", function(){ var old=state.date; state.date=$("date").value;
+    if(old && old!==state.date && state.entries.length && state.sent && state.sent[old]){
+      if(window.confirm("Wpisy z "+old.split("-").reverse().join(".")+" zostały już wysłane do biura.\n\nWyczyścić je i zacząć nowy raport na "+state.date.split("-").reverse().join(".")+"?\n(Anuluj = zostaw wpisy)")) clearDay(state.date);
+    }
+    save(); renderRepeat(); });
+  function clearDay(d){ state.entries.forEach(function(e){ (e.photos||[]).forEach(PH.del); }); state.entries=[]; state.absent={}; state.date=d; $("date").value=d; save(); resetForm(); renderEntries(); }
   grp.addEventListener("change", function(){ state.group=grp.value; selected=[]; renderEntries(); save(); });
 
   rsel.addEventListener("change", function(){ fillTaskSelect(); picked=""; $("taskCustom").style.display="none"; renderTaskInfo(); });
@@ -1048,6 +1053,10 @@
     if(!rep.value){ toast("Wybierz, kto raportuje"); rep.focus(); return; }
     var miss=[]; state.entries.forEach(function(e){ var t=taskById(e.task); if(t&&t.unit&&!qtyOk(e.task)&&miss.indexOf(e.task)<0) miss.push(e.task); });
     if(miss.length){ toast("Brak ilości (ile zrobiono dziś): "+miss.join(", ")); renderEntries(); var en=document.querySelector("#entries"); if(en) en.scrollIntoView({behavior:"smooth"}); return; }
+    // ponad 13 h na osobę w jednym dniu = prawie na pewno wpisy z dwóch dni albo pomyłka
+    var perH={}; state.entries.forEach(function(e){ e.people.forEach(function(n){ perH[n]=(perH[n]||0)+e.hours; }); });
+    var over=Object.keys(perH).filter(function(n){ return perH[n]>13; });
+    if(over.length){ window.alert("Za dużo godzin w jednym dniu (ponad 13 h):\n\n"+over.map(function(n){ return n+": "+fmtH(perH[n])+" h"; }).join("\n")+"\n\nSprawdź wpisy – czy nie zostały wpisy z poprzedniego dnia? Popraw albo usuń je i wyślij jeszcze raz."); var en2=document.querySelector("#entries"); if(en2) en2.scrollIntoView({behavior:"smooth"}); return; }
     var txt=buildReport(); $("preview").textContent=txt;
     state.prev={date:$("date").value, entries:state.entries.map(function(e){ return {task:e.task,people:e.people.slice(),hours:e.hours,details:e.details}; })}; save();
     var m=perPerson(), tot=0; Object.keys(m).forEach(function(k){tot+=m[k];});
@@ -1258,8 +1267,11 @@
     if(state.entries.length===0) return;
     if(window.confirm && !window.confirm("Usunąć wszystkie wpisy? Zrób to dopiero po wysłaniu raportu.")) return;
     state.entries.forEach(function(e){ (e.photos||[]).forEach(PH.del); });
-    state.entries=[]; state.absent={}; state.date=today(); $("date").value=state.date; save(); resetForm(); renderEntries();
+    clearDay(today());
   });
+  // nowy dzień, a w telefonie zostały wpisy z wysłanego już raportu
+  setTimeout(function(){ try{ if(state.entries.length && state.date && state.date!==today() && state.sent && state.sent[state.date]){
+    if(window.confirm("Raport z "+state.date.split("-").reverse().join(".")+" jest już wysłany, a jego wpisy dalej są w aplikacji.\n\nWyczyścić je i zacząć dzisiejszy raport ("+today().split("-").reverse().join(".")+")?")) clearDay(today()); } }catch(e){} },800);
 
   // ---------- wersja / aktualizacja ----------
   (function(){
