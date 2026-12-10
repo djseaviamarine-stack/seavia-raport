@@ -385,7 +385,7 @@
     </div>
     <div class="row" style="margin-top:10px">
       <select id="uPerson" style="max-width:300px"></select>
-      <select id="uRole" style="max-width:150px"><option value="tl">tl</option><option value="manager">manager</option><option value="site">site (zdjęcia)</option></select>
+      <select id="uRole" style="max-width:150px"><option value="tl">tl</option><option value="manager">manager</option><option value="site">site (zdjęcia)</option><option value="boss">big boss</option></select>
       <button class="btn g" id="uAdd" type="button">Dodaj konto</button>
       <span class="muted" id="uInfo"></span>
     </div>
@@ -1033,7 +1033,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     if(!USERS.length){ var e0=el("tr"); e0.appendChild(el("td",{"class":"muted",colspan:"7"},"Brak kont – utwórz je przyciskiem powyżej.")); t.appendChild(e0); }
     USERS.sort(function(a,b){return a.name<b.name?-1:1;}).forEach(function(u){
       var tr=el("tr"); tr.appendChild(el("td",null,u.name)); tr.appendChild(el("td",null,u.login));
-      var rs=el("select",{style:"width:auto;padding:5px 8px"}); ["tl","manager","site"].forEach(function(r){ rs.appendChild(el("option",{value:r},r)); }); rs.value=u.role;
+      var rs=el("select",{style:"width:auto;padding:5px 8px"}); ["tl","manager","site","boss"].forEach(function(r){ rs.appendChild(el("option",{value:r},r==="boss"?"big boss":r)); }); rs.value=u.role;
       rs.addEventListener("change",function(){ apiCall({action:"users.set",login:u.login,role:rs.value}).then(function(){ toast("Zmieniono rolę"); u.role=rs.value; }).catch(function(e){ toast(e.message||e); }); });
       var td=el("td"); td.appendChild(rs); tr.appendChild(td);
       var cb=el("input",{type:"checkbox"}); cb.checked=u.active;
@@ -1054,7 +1054,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
   function loginMsg(c){
     var link=foremanLink();
     return "Cześć! Aplikacja do raportów dziennych – Norway Project:\n"+link+"\n\nLogin: "+c.login+"\nPIN: "+c.pin+
-      "\n\nOtwórz link, zainstaluj aplikację (Dodaj do ekranu głównego) i zaloguj się. PIN-u nie przekazuj nikomu."+(c.role==="manager"?"\nPanel managera: "+link.split("#")[0]+"manager.html":"");
+      "\n\nOtwórz link, zainstaluj aplikację (Dodaj do ekranu głównego) i zaloguj się. PIN-u nie przekazuj nikomu."+((c.role==="manager"||c.role==="boss")?"\nPanel managera: "+link.split("#")[0]+"manager.html":"");
   }
   function showCreated(list,title){
     var box=$("uNew"); box.innerHTML="";
