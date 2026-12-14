@@ -242,8 +242,9 @@
     <div class="muted" style="margin-bottom:8px">Tydzień pon–niedz z wybranym dniem: rbh na zadaniach, tempo (rbh/m², rbh/mb) wobec norm, zadania bez postępu i bez ilości, godziny bez zadania. Pozycje ponad alarm i bez postępu są na czerwono, z polem „Wyjaśnienie” i terminem. Dokument wewnętrzny – nie dla klienta.</div>
     <div class="row">
       <label class="row" style="gap:6px">Wyjaśnienia do <input type="date" id="wkDue"></label>
-      <button class="btn p" id="wkBtn" type="button">Utwórz podsumowanie (PDF)</button>
-      <button class="btn g" id="wkWa" type="button">Kopiuj prośbę o wyjaśnienia (WhatsApp)</button>
+      <button class="btn g" id="wkBtn" type="button">Podgląd / PDF</button>
+      <button class="btn p" id="wkShare" type="button">📲 Wyślij na WhatsApp (obraz + wiadomość)</button>
+      <button class="btn g" id="wkWa" type="button">Kopiuj samą wiadomość</button>
     </div>
   </section>
 
@@ -2040,7 +2041,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     var n=0, rate=function(o){ return o.rw&&o.rw.rate!=null ? fmtQ(Math.round(o.rw.rate*100)/100)+' <span class=s>/ norma '+fmtQ(o.rw.norm)+' rbh/'+o.unit+'</span>' : '–'; },
       cum=function(o){ return o.rc&&o.rc.rate!=null ? fmtQ(Math.round(o.rc.rate*100)/100) : '–'; },
       done=function(o){ var r=o.rw; return r&&r.m2? fmtQ(Math.round(r.m2*10)/10)+' '+normUnit(r.key) : (o.q? fmtQ(o.q)+' '+unitPL((task(o.id)||{}).unit||"") : '–'); };
-    var redH=D.red.map(function(o){ n++; return '<tr class=red><td class=n>'+n+'</td><td><b>'+esc(o.id)+'</b> '+esc(o.name)+'<div class=why>'+esc(o.why)+'</div><div class=s>Odpowiada: '+esc(o.team)+'</div><div class=lab>Wyjaśnienie:</div><div class="ex" contenteditable="true"></div></td><td class=r>'+fmtH(Math.round(o.h))+'</td><td class=r>'+done(o)+'</td><td class=r>'+rate(o)+'</td><td class=r>'+cum(o)+'</td></tr>'; }).join("");
+    var redH=D.red.map(function(o){ n++; return '<tr class=red><td class=n>'+n+'</td><td><b>'+esc(o.id)+'</b> '+esc(o.name)+'<div class=why>'+esc(o.why)+'</div><div class=s>Odpowiada: '+esc(o.team)+'</div></td><td class=r>'+fmtH(Math.round(o.h))+'</td><td class=r>'+done(o)+'</td><td class=r>'+rate(o)+'</td><td class=r>'+cum(o)+'</td></tr>'; }).join("");
     var rowH=function(o,cls){ return '<tr class='+cls+'><td></td><td><b>'+esc(o.id)+'</b> '+esc(o.name)+(o.why?'<div class=why>'+esc(o.why)+'</div>':'')+'<div class=s>'+esc(o.team)+'</div></td><td class=r>'+fmtH(Math.round(o.h))+'</td><td class=r>'+done(o)+'</td><td class=r>'+rate(o)+'</td><td class=r>'+cum(o)+'</td></tr>'; };
     var th='<tr><th>#</th><th>Zadanie</th><th class=r>Rbh w tyg.</th><th class=r>Zrobione w tyg.</th><th class=r>Tempo w tyg.</th><th class=r>Tempo od '+ddmm(normFrom())+'</th></tr>';
     var ntH=D.nt.length? '<table><tr><th>Wpis bez zadania</th><th>Team (TL)</th><th class=r>Rbh</th></tr>'+D.nt.map(function(x){ return '<tr class=red><td>'+esc(x.k)+'<div class=lab>Wyjaśnienie / do którego zadania:</div><div class="ex" contenteditable="true"></div></td><td>'+esc(x.teams)+'</td><td class=r>'+fmtH(Math.round(x.h))+'</td></tr>'; }).join("")+'</table>' : '<div class=s>Brak – wszystkie godziny są przypisane do zadań.</div>';
@@ -2052,10 +2053,10 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
       'tr.red td{background:#fdecea}tr.red td:first-child{border-left:4px solid #c0392b}tr.warn td{background:#fff4e5}tr.warn td:first-child{border-left:4px solid #e08a00}.why{color:#c0392b;font-weight:700;margin-top:2px}tr.warn .why{color:#b5651d}'+
       '.lab{margin-top:6px;font-size:10px;font-weight:700;color:#6a7686;text-transform:uppercase}.ex{min-height:34px;border:1px dashed #c0392b;background:#fff;padding:5px 6px;border-radius:4px;margin-top:2px}'+
       '.ask{border:2px solid #c0392b;background:#fdecea;padding:10px 12px;border-radius:6px;margin:10px 0;font-size:13px}tr{break-inside:avoid}'+PRINT_CSS+'.ex:empty:before{content:"wpisz wyjaśnienie…";color:#c0392b}@media print{.ex:empty:before{content:""}}</style></head><body>'+
-      '<div class="bar"><span>Możesz wpisać wyjaśnienia w czerwone pola (kliknij), potem zapisz PDF.</span><button onclick="window.print()">Zapisz PDF</button></div>'+
+      '<div class="bar"><span>Podgląd podsumowania – zapisz jako PDF, jeśli potrzebujesz pliku.</span><button onclick="window.print()">Zapisz PDF</button></div>'+
       '<h1>Podsumowanie tygodnia '+ddmm(D.W.from)+' – '+ddmm(D.W.to)+'</h1><div class=s>Noble Claus Bachmann · Seavia · dokument wewnętrzny · wygenerowano automatycznie w panelu managera na podstawie raportów TL, '+esc(new Date().toLocaleString("pl-PL"))+'</div>'+
       '<div class="meta"><div><span>Raporty</span><b>'+D.reps.length+'</b></div><div><span>Ludzie</span><b>'+D.ppl+'</b></div><div><span>Roboczogodziny</span><b>'+fmtH(Math.round(D.tot))+'</b></div><div class=rd><span>Do wyjaśnienia</span><b>'+D.red.length+'</b></div><div><span>Powyżej normy</span><b>'+D.warn.length+'</b></div></div>'+
-      (D.red.length?'<div class="ask"><b>Proszę o pisemne wyjaśnienie pozycji oznaczonych na czerwono do '+ddmm(D.due)+'.</b> Przy każdej: co spowolniło pracę (dostęp, materiał, permit, inne branże, zakres większy niż plan, błędne ilości w raporcie) i co zmieniamy, żeby wrócić do normy.</div>':'<div class=s>W tym tygodniu brak pozycji do wyjaśnienia.</div>')+
+      (D.red.length?'<div class="ask"><b>Proszę o wyjaśnienie pozycji oznaczonych na czerwono do '+ddmm(D.due)+'</b> (na grupie WhatsApp): co spowolniło pracę – dostęp, materiał, permit, inne branże, zakres większy niż plan, błędne ilości w raporcie – i co zmieniamy, żeby wrócić do normy.</div>':'<div class=s>W tym tygodniu brak pozycji do wyjaśnienia.</div>')+
       '<h2>Do wyjaśnienia – ponad alarm / bez postępu</h2>'+(D.red.length?'<table>'+th+redH+'</table>':'<div class=s>Brak.</div>')+
       '<h2>Powyżej normy – do obserwacji</h2>'+(D.warn.length?'<table>'+th+D.warn.map(function(o){ return rowH(o,"warn"); }).join("")+'</table>':'<div class=s>Brak.</div>')+
       '<h2>W normie / bez normy</h2>'+(D.ok.length?'<table>'+th+D.ok.map(function(o){ return rowH(o,""); }).join("")+'</table>':'<div class=s>Brak.</div>')+
@@ -2063,16 +2064,62 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
       '<div class=s style="margin-top:14px">Tempo = rbh z raportów TL (bez toolboxów) ÷ zrobione (wpisane ilości albo przyrost % × plan). Normy: '+NORMS.filter(function(x){ return normVal(x[0]); }).map(function(x){ return x[1]+" "+fmtQ(normVal(x[0]))+"/"+fmtQ(alarmVal(x[0])); }).join(" · ")+'.</div></body></html>';
     w.document.open(); w.document.write(html); w.document.close();
   });
-  $("wkWa").addEventListener("click",function(){
-    var D=wkData(); if(!D.reps.length){ toast("Brak raportów w tym tygodniu"); return; }
+  function wkMsg(D){
     var L=["*Podsumowanie tygodnia "+ddmm(D.W.from)+"–"+ddmm(D.W.to)+"* – "+fmtH(Math.round(D.tot))+" rbh, raporty: "+D.reps.length,""];
     if(!D.red.length && !D.nt.length) L.push("W tym tygodniu wszystko w normie – dzięki!");
     else { L.push("Proszę o wyjaśnienie do *"+ddmm(D.due)+"*: co spowolniło pracę i co zmieniamy."); L.push("");
-      var n=0; D.red.forEach(function(o){ n++; L.push(n+". *"+o.id+"* "+o.name+" – "+o.why+" ("+o.team+")"); });
+      var n=0; D.red.forEach(function(o){ n++; L.push(n+". *"+(o.name||o.id)+"* – "+o.why+" ("+o.team+")"); });
       D.nt.forEach(function(x){ n++; L.push(n+". "+fmtH(Math.round(x.h))+" rbh bez numeru zadania: „"+x.k+"” ("+x.teams+")"); }); }
-    if(D.warn.length){ L.push(""); L.push("Powyżej normy (do obserwacji): "+D.warn.map(function(o){ return o.id+(o.rw&&o.rw.rate!=null?" "+fmtQ(Math.round(o.rw.rate*10)/10):""); }).join(", ")); }
+    if(D.warn.length){ L.push(""); L.push("Powyżej normy (do obserwacji): "+D.warn.map(function(o){ return (o.name||o.id)+(o.rw&&o.rw.rate!=null?" ("+fmtQ(Math.round(o.rw.rate*10)/10)+")":""); }).join(", ")); }
     L.push(""); L.push("_Wygenerowano automatycznie w panelu managera Norway Project na podstawie raportów TL ("+new Date().toLocaleString("pl-PL",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})+")._");
-    var txt=L.join("\n"), done=function(){ toast("Skopiowano – wklej na WhatsApp"); }, fb=function(){ var ta=el("textarea"); ta.value=txt; document.body.appendChild(ta); ta.select(); try{ document.execCommand("copy"); done(); }catch(x){ toast("Nie udało się skopiować"); } ta.remove(); };
+    return L.join("\n");
+  }
+  function wkImage(D){
+    var W=1080, P=48, cv=document.createElement("canvas"), x=cv.getContext("2d"), F="Arial, Helvetica, sans-serif";
+    function wrap(t,font,maxW){ x.font=font; var w=String(t).split(" "), L=[], cur=""; w.forEach(function(s){ var tt=cur?cur+" "+s:s; if(x.measureText(tt).width>maxW && cur){ L.push(cur); cur=s; } else cur=tt; }); if(cur) L.push(cur); return L; }
+    // pomiar
+    var items=D.red.map(function(o,i){ var r=o.rw, rate=r&&r.rate!=null? fmtQ(Math.round(r.rate*100)/100)+" rbh/"+o.unit+" · norma "+fmtQ(r.norm)+(r.over?" · +"+fmtH(Math.round(r.over))+" rbh ponad normę":"") : o.why;
+      return {n:i+1,t:wrap(o.name||o.id,"bold 30px "+F,W-2*P-90),r:wrap(rate,"bold 26px "+F,W-2*P-90),m:wrap(o.team,"24px "+F,W-2*P-90)}; });
+    var obsL=[]; D.warn.forEach(function(o){ wrap("• "+(o.name||o.id)+(o.rw&&o.rw.rate!=null?" – "+fmtQ(Math.round(o.rw.rate*10)/10)+" rbh/"+(o.unit||"m²")+" (norma "+fmtQ(o.rw.norm)+")":""),"24px "+F,W-2*P).forEach(function(l){ obsL.push(l); }); });
+    var H=210+ (items.length? 70 : 90);
+    items.forEach(function(it){ H+=30+it.t.length*38+it.r.length*34+it.m.length*30+20; });
+    if(obsL.length) H+=60+obsL.length*32; H+=70;
+    cv.width=W; cv.height=H;
+    x.fillStyle="#f4f6f9"; x.fillRect(0,0,W,H);
+    x.fillStyle="#0f2238"; x.fillRect(0,0,W,170);
+    x.fillStyle="#fff"; x.font="bold 44px "+F; x.fillText("Podsumowanie tygodnia "+ddmm(D.W.from)+"–"+ddmm(D.W.to),P,72);
+    x.font="26px "+F; x.fillStyle="#c9d6e6"; x.fillText("Norway Project · "+fmtH(Math.round(D.tot))+" rbh · raporty: "+D.reps.length+(items.length?" · wyjaśnienia do "+ddmm(D.due):""),P,122);
+    var y=220;
+    if(!items.length){ x.fillStyle="#1f8a4c"; x.font="bold 32px "+F; x.fillText("✓ W tym tygodniu wszystko w normie",P,y+20); y+=90; }
+    else { x.fillStyle="#c0392b"; x.font="bold 28px "+F; x.fillText("DO WYJAŚNIENIA ("+items.length+")",P,y); y+=30;
+      items.forEach(function(it){ var h=it.t.length*38+it.r.length*34+it.m.length*30+24;
+        x.fillStyle="#fdecea"; x.fillRect(P,y,W-2*P,h); x.fillStyle="#c0392b"; x.fillRect(P,y,8,h);
+        x.beginPath(); x.arc(P+50,y+34,22,0,7); x.fill(); x.fillStyle="#fff"; x.font="bold 24px "+F; x.textAlign="center"; x.fillText(String(it.n),P+50,y+43); x.textAlign="left";
+        var yy=y+42; x.fillStyle="#1b2430"; x.font="bold 30px "+F; it.t.forEach(function(l){ x.fillText(l,P+90,yy); yy+=38; });
+        x.fillStyle="#c0392b"; x.font="bold 26px "+F; it.r.forEach(function(l){ x.fillText(l,P+90,yy); yy+=34; });
+        x.fillStyle="#6a7686"; x.font="24px "+F; it.m.forEach(function(l){ x.fillText(l,P+90,yy); yy+=30; });
+        y+=h+20; }); }
+    if(obsL.length){ y+=20; x.fillStyle="#b5651d"; x.font="bold 26px "+F; x.fillText("POWYŻEJ NORMY – DO OBSERWACJI",P,y); y+=40; x.fillStyle="#1b2430"; x.font="24px "+F; obsL.forEach(function(l){ x.fillText(l,P,y); y+=32; }); }
+    x.fillStyle="#6a7686"; x.font="italic 22px "+F; x.fillText("Wygenerowano automatycznie w panelu managera na podstawie raportów TL",P,H-36);
+    return new Promise(function(res){ cv.toBlob(function(b){ res(b); },"image/png"); });
+  }
+  $("wkShare").addEventListener("click",function(){
+    var D=wkData(); if(!D.reps.length){ toast("Brak raportów w tym tygodniu"); return; }
+    var txt=wkMsg(D), name="Podsumowanie_tygodnia_"+D.W.from+".png";
+    wkImage(D).then(function(blob){
+      var file=null; try{ file=new File([blob],name,{type:"image/png"}); }catch(e){}
+      if(file && navigator.canShare && navigator.canShare({files:[file]})){
+        navigator.share({files:[file],text:txt}).catch(function(){});
+        try{ navigator.clipboard && navigator.clipboard.writeText(txt); }catch(e){}
+        return; }
+      var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); a.remove();
+      var done=function(){ toast("Obraz pobrany, wiadomość skopiowana – w WhatsApp dołącz obraz (📎) i wklej wiadomość jako podpis"); };
+      if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done,done); else done();
+    });
+  });
+  $("wkWa").addEventListener("click",function(){
+    var D=wkData(); if(!D.reps.length){ toast("Brak raportów w tym tygodniu"); return; }
+    var txt=wkMsg(D), done=function(){ toast("Skopiowano – wklej na WhatsApp"); }, fb=function(){ var ta=el("textarea"); ta.value=txt; document.body.appendChild(ta); ta.select(); try{ document.execCommand("copy"); done(); }catch(x){ toast("Nie udało się skopiować"); } ta.remove(); };
     if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done,fb); else fb();
   });
   $("hoBtn").addEventListener("click",function(){
