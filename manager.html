@@ -168,6 +168,7 @@
 </nav>
 <main>
 <div class="tab on" id="tab-day">
+  <div id="alrtBox"></div>
   <div id="normWarn"></div>
   <section class="card">
     <h2>Wklej raporty z WhatsAppa <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">można kilka naraz</span></h2>
@@ -490,13 +491,15 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
   // ---------- parsing ----------
   function parseBlock(txt){
     var lines=txt.split(/\r?\n/).map(function(l){return l.trim();}).filter(Boolean);
-    var head=null, rows=[], extra={mat:[],stop:[],abs:{},qty:[]};
+    var head=null, rows=[], extra={mat:[],stop:[],abs:{},qty:[],alrt:[],req:[]};
     lines.forEach(function(l){
       if(/^#SEAVIA-LOG/.test(l)){ var f=l.split(";"); head={who:f[2]||"",date:f[3]||""}; return; }
       if(/^#SL2/.test(l)){ var f2=l.split(";"); head={who:f2[1]||"",date:f2[2]||""}; return; }
       if(/^#MAT;/.test(l)){ var m1=l.split(";"); extra.mat.push({task:(m1[1]||"").toUpperCase(),txt:m1.slice(2).join(";")}); return; }
       if(/^#STOP;/.test(l)){ var s1=l.split(";"); extra.stop.push({task:(s1[1]||"").toUpperCase(),h:parseFloat(s1[2])||0,n:parseInt(s1[3])||0,why:s1[4]||"",desc:s1.slice(5).join(" ").trim()}); return; }
       if(/^#QTY;/.test(l)){ var q1=l.split(";"); var qv=parseFloat(String(q1[2]||"").replace(",",".")); if(q1[1]&&!isNaN(qv)) extra.qty.push({task:q1[1].toUpperCase(),q:qv,unit:q1[3]||""}); return; }
+      if(/^#ALRT;/.test(l)){ var al1=l.split(";"); extra.alrt.push({task:(al1[1]||"").toUpperCase(),txt:al1.slice(2).join(";")}); return; }
+      if(/^#REQ;/.test(l)){ var rq1=l.split(";"); extra.req.push({txt:rq1[1]||"",n:parseInt(rq1[2])||0,h:parseFloat(String(rq1[3]||"").replace(",","."))||0}); return; }
       if(/^#ABS;/.test(l)){ var a1=l.split(";"); if(a1[1]) extra.abs[a1[1]]=a1[2]||"nieobecny"; return; }
       if(l.charAt(0)==="#") return;
       var f=l.split(";"); if(f.length<4) return;
@@ -521,7 +524,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
       var r=parseBlock(b); if(!r){ bad++; return; }
       var id=hash(r.date+"|"+r.who+"|"+r.rows.map(function(x){return [x.emp,x.task,x.h,x.act].join(",");}).join("|"));
       if(st.reports[id]){ dup++; return; }
-      st.reports[id]={id:id,who:r.who,date:r.date,group:groupOf(r.who),rows:r.rows,mat:r.extra.mat,stop:r.extra.stop,abs:r.extra.abs,qty:r.extra.qty,status:"new",comment:"",at:new Date().toISOString()};
+      st.reports[id]={id:id,who:r.who,date:r.date,group:groupOf(r.who),rows:r.rows,mat:r.extra.mat,stop:r.extra.stop,abs:r.extra.abs,qty:r.extra.qty,alrt:r.extra.alrt,req:r.extra.req,status:"new",comment:"",at:new Date().toISOString()};
       added++; lastDate=r.date;
     });
     save(); $("paste").value="";
@@ -598,6 +601,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     ps.value=cur;
     renderPhotos(); renderDayExtras(reps);
     try{ renderNormWarn(); }catch(e){ console.error(e); }
+    try{ renderAlerts(); }catch(e){ console.error(e); }
     if(curTab==="hist") renderHist(); if(curTab==="tasks") renderTasks(); if(curTab==="gal") renderGal(); if(curTab==="hr") renderHr(); if(curTab==="map") renderMap();
   }
   function renderDayExtras(reps){
@@ -696,7 +700,8 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     var qOk=!qa.length || r.status==="ok" || qtyAllChecked(r,qa);
     var ok=el("button",{"class":"btn ok",type:"button"},qOk?"✓ Zatwierdź":"✓ Zatwierdź (najpierw sprawdź ilości)");
     if(!qOk){ ok.disabled=true; ok.style.opacity=.5; }
-    ok.addEventListener("click",function(){ if(!(!qa.length || qtyAllChecked(r,qa))){ toast("Najpierw sprawdź i zaznacz ilości"); return; } r.status="ok"; save(); pushStatus(r); render(); toast("Zatwierdzono"); });
+    ok.addEventListener("click",function(){ if(!(!qa.length || qtyAllChecked(r,qa))){ toast("Najpierw sprawdź i zaznacz ilości"); return; }
+      if(r.rows.some(function(x){ return x.task==="REQ"; })){ toast("Najpierw przypisz prośbę o nowe zadanie (Alerty u góry)"); var ab=$("alrtBox"); if(ab) ab.scrollIntoView({behavior:"smooth"}); return; } r.status="ok"; save(); pushStatus(r); render(); toast("Zatwierdzono"); });
     var fx=el("button",{"class":"btn bad",type:"button"},"✗ Do poprawy");
     fx.addEventListener("click",function(){ var m=prompt("Co trzeba poprawić? (pójdzie do Team Leadera)", r.comment||(qa.length? "Sprawdź ilości: "+qa.map(function(a){ return a.task+" – "+a.msg; }).join("; ") : "")); if(m===null) return; r.status="fix"; r.comment=m; save(); pushStatus(r); openId[r.id]=true; render(); sendFix(r); });
     var wa=el("button",{"class":"btn g",type:"button"},"Napisz do TL");
@@ -839,6 +844,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     (r.mat||[]).forEach(function(m){ out.push("#MAT;"+m.task+";"+m.txt); });
     (r.stop||[]).forEach(function(m){ out.push("#STOP;"+m.task+";"+m.h+";"+m.n+";"+m.why+";"+(m.desc||"")); });
     Object.keys(r.abs||{}).forEach(function(n){ out.push("#ABS;"+n+";"+r.abs[n]); });
+    if(r.rows.some(function(x){ return x.task==="REQ"; })) (r.req||[]).forEach(function(q){ out.push("#REQ;"+q.txt+";"+q.n+";"+q.h); });
     out.push("#END"); return out.join("\n");
   }
   function pushEdit(r){
@@ -973,9 +979,9 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
         var r=parseBlock(g.text); if(!r) return;
         var id=hash(r.date+"|"+r.who+"|"+r.rows.map(function(x){return [x.emp,x.task,x.h,x.act].join(",");}).join("|"));
         var cur=null; Object.keys(st.reports).some(function(k){ if(st.reports[k].sid===g.id){ cur=st.reports[k]; return true; } return false; });
-        if(cur && cur.id!==id && editId!==cur.id){ cur.rows=r.rows; cur.qty=r.extra.qty; cur.mat=r.extra.mat; cur.stop=r.extra.stop; cur.abs=r.extra.abs; cur.edited=/Poprawione w panelu/.test(g.text); }
+        if(cur && cur.id!==id && editId!==cur.id){ cur.rows=r.rows; cur.qty=r.extra.qty; cur.mat=r.extra.mat; cur.stop=r.extra.stop; cur.abs=r.extra.abs; cur.alrt=r.extra.alrt; cur.req=r.extra.req; cur.edited=/Poprawione w panelu/.test(g.text); }
         if(!cur) cur=st.reports[id];
-        if(!cur){ cur=st.reports[id]={id:id,who:r.who,date:r.date,group:g.group||groupOf(r.who),rows:r.rows,mat:r.extra.mat,stop:r.extra.stop,abs:r.extra.abs,qty:r.extra.qty,at:g.received}; n++; }
+        if(!cur){ cur=st.reports[id]={id:id,who:r.who,date:r.date,group:g.group||groupOf(r.who),rows:r.rows,mat:r.extra.mat,stop:r.extra.stop,abs:r.extra.abs,qty:r.extra.qty,alrt:r.extra.alrt,req:r.extra.req,at:g.received}; n++; }
         if(!cur.qty) cur.qty=r.extra.qty; cur.sid=g.id; cur.sentBy=g.sentBy||""; cur.status=g.status||"new"; cur.comment=g.comment||""; cur.gphotos=g.photos||[]; cur.imported=!!g.imported; cur.actBy=g.actBy||""; cur.actAt=g.actAt||"";
       });
       save(); syncing=false;
@@ -1649,6 +1655,43 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     box.appendChild(tb);
     var nq=L.filter(function(o){ return o.lvl==="noqty" && o.st!=="Open"; }).sort(function(a,b){ return b.h-a.h; });
     if(nq.length) box.appendChild(el("div",{"class":"muted",style:"margin-top:8px;font-size:12.5px"},"Bez ilości od "+ddmm(normFrom())+" – nie da się ocenić (TL nie wpisuje ilości ani %): "+nq.map(function(o){ return o.id+" ("+fmtH(Math.round(o.h))+" rbh)"; }).join(", ")));
+  }
+  // ---------- alerty z raportów TL: prośby o nowe zadanie (#REQ, wiersze REQ) i podejrzane ilości (#ALRT) ----------
+  function renderAlerts(){
+    var box=$("alrtBox"); if(!box) return; box.innerHTML=""; st.alrtSeen=st.alrtSeen||{};
+    var d0=new Date($("day").value||new Date()); d0.setDate(d0.getDate()-7); var from=d0.toISOString().slice(0,10);
+    var reps=allReps().filter(function(r){ return r.date>=from && r.status!=="deleted"; }).sort(function(a,b){ return a.date<b.date?1:-1; });
+    var items=[];
+    reps.forEach(function(r){
+      var rq=r.rows.filter(function(x){ return x.task==="REQ"; });
+      if(rq.length){ var txts=(r.req&&r.req.length)? r.req.map(function(q){ return q.txt; }) : [String(rq[0].det||"").replace(/^PROŚBA:\s*/,"")];
+        txts.forEach(function(t){ items.push({r:r,kind:"req",txt:t}); }); }
+      (r.alrt||[]).forEach(function(a,i){ var k=r.id+"|"+i+"|"+a.task; if(!st.alrtSeen[k]) items.push({r:r,kind:"alrt",a:a,k:k}); });
+    });
+    if(!items.length) return;
+    var card=el("section",{"class":"card",style:"border:2px solid #f1b0a8"});
+    card.appendChild(el("h2",null,"⚠ Alerty z raportów TL ("+items.length+")"));
+    card.appendChild(el("div",{"class":"muted",style:"margin-bottom:8px"},"Ostatnie 7 dni. Prośby o nowe zadanie przypisz do zadania – godziny przejdą do niego. Uwagi do ilości sprawdź z TL i odhacz."));
+    items.forEach(function(it){ var r=it.r, row=el("div",{style:"border-top:1px solid #eee;padding:8px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap"});
+      var lab=el("div",{style:"flex:1 1 320px"}); lab.appendChild(el("b",null,ddmm(r.date)+" · "+(r.group||r.who)+" · "+r.who+" – "));
+      if(it.kind==="req"){
+        var rows=r.rows.filter(function(x){ return x.task==="REQ" && (r.req&&r.req.length>1 ? String(x.det||"").indexOf(it.txt)>=0 : true); }), hh=rows.reduce(function(s,x){ return s+x.h; },0);
+        lab.appendChild(document.createTextNode("PROŚBA o nowe zadanie: „"+it.txt+"” · "+rows.length+" wierszy, "+fmtH(hh)+" rbh")); row.appendChild(lab);
+        var sel=el("select",{style:"width:auto;max-width:340px"}); sel.appendChild(el("option",{value:""},"— przypisz do zadania —"));
+        TASKS.filter(function(t){ return t.status!=="Done"; }).forEach(function(t){ sel.appendChild(el("option",{value:t.id},t.id+" · "+tName(t.id))); });
+        var b=el("button",{"class":"btn p",type:"button"},"Przypisz");
+        b.addEventListener("click",function(){ var id=sel.value; if(!id){ toast("Wybierz zadanie"); return; }
+          rows.forEach(function(x){ x.task=id; x.det=String(x.det||"").replace(/^PROŚBA:\s*/,""); if(!x.proj) x.proj=tProj(id)||""; });
+          r.req=(r.req||[]).filter(function(q){ return q.txt!==it.txt; }); r.edited=true; save(); pushEdit(r); render(); toast("Przypisano do "+id); });
+        row.appendChild(sel); row.appendChild(b);
+      } else {
+        lab.appendChild(document.createTextNode(it.a.task+" "+tName(it.a.task)+": "+it.a.txt)); row.appendChild(lab);
+        var ok=el("button",{"class":"btn g",type:"button"},"✓ Sprawdzone");
+        ok.addEventListener("click",function(){ st.alrtSeen[it.k]=new Date().toISOString().slice(0,10); save(); renderAlerts(); });
+        row.appendChild(ok);
+      }
+      card.appendChild(row); });
+    box.appendChild(card);
   }
   function renderNormWarn(){
     var w=$("normWarn"); if(!w) return; w.innerHTML="";
