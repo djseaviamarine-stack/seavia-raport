@@ -237,6 +237,16 @@
     </div>
   </section>
 
+  <section class="card" id="wkCard">
+    <h2>Podsumowanie tygodnia – wewnętrzne</h2>
+    <div class="muted" style="margin-bottom:8px">Tydzień pon–niedz z wybranym dniem: rbh na zadaniach, tempo (rbh/m², rbh/mb) wobec norm, zadania bez postępu i bez ilości, godziny bez zadania. Pozycje ponad alarm i bez postępu są na czerwono, z polem „Wyjaśnienie” i terminem. Dokument wewnętrzny – nie dla klienta.</div>
+    <div class="row">
+      <label class="row" style="gap:6px">Wyjaśnienia do <input type="date" id="wkDue"></label>
+      <button class="btn p" id="wkBtn" type="button">Utwórz podsumowanie (PDF)</button>
+      <button class="btn g" id="wkWa" type="button">Kopiuj prośbę o wyjaśnienia (WhatsApp)</button>
+    </div>
+  </section>
+
   <section class="card">
     <h2>Do Excela</h2>
     <div class="muted" style="margin-bottom:8px">Kopiuje zatwierdzone raporty z wybranego dnia w jednym bloku. Wklej w Excelu w Import!A1 i kliknij „Importuj raport”.</div>
@@ -1605,8 +1615,8 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
   // rbh/m² na zadaniu – tylko dane zebrane w aplikacji od daty „Licz od” (st.normFrom):
   // rbh = godziny z raportów od tej daty (bez toolboxów), zrobione m² = większe z: ilości wpisane od tej daty, przyrost % × plan od tej daty
   function normFrom(){ return st.normFrom||"2026-12-05"; }
-  function taskRates(){
-    var S=normFrom(), reps=allReps().filter(function(r){ return r.status!=="fix"; }).sort(function(a,b){ return a.date<b.date?-1:a.date>b.date?1:0; });
+  function taskRates(from,to){
+    var S=from||normFrom(), E=to||"9999-12-31", reps=allReps().filter(function(r){ return r.status!=="fix" && r.status!=="deleted" && r.date<=E; }).sort(function(a,b){ return a.date<b.date?-1:a.date>b.date?1:0; });
     var H={}, Q={}, PN={}, PB={}, PF={}, FIRST={}, APPBD={}, ST={}, R={};
     reps.forEach(function(r){
       r.rows.forEach(function(x){ if(/toolbox/i.test(x.act)) return; var t=x.task; if(!FIRST[t]) FIRST[t]=r.date;
@@ -1997,6 +2007,75 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
   function repRotOf(r){ var g=String(r.group||groupOf(r.who)||""), m=g.match(/\b([AB])$/); if(m) return m[1]; var c={A:0,B:0}; (r.rows||[]).forEach(function(x){ var mm=String(groupOf(x.emp)||"").match(/\b([AB])$/); if(mm) c[mm[1]]++; }); return c.A>=c.B?"A":"B"; }
   function hoQty(x){ if(!x.unit) return ""; var u=unitPL(x.unit); return "w rotacji: "+fmtQ(x.qty)+" "+u+" · razem: "+fmtQ(x.dn)+(x.pl?" z "+fmtQ(x.pl)+" (zostało "+fmtQ(Math.max(0,x.pl-x.dn))+")":"")+" "+(x.pl?"":u); }
   $("hoTo").value=$("day").value||today(); $("hoFrom").value=addDays($("hoTo").value,-13); $("hoRot").value=st.rot||"A";
+  // ---------- podsumowanie tygodnia (wewnętrzne) ----------
+  function wkRange(){ var d=new Date(($("day").value||new Date().toISOString().slice(0,10))+"T12:00:00"), wd=(d.getDay()+6)%7; d.setDate(d.getDate()-wd); var a=d.toISOString().slice(0,10); d.setDate(d.getDate()+6); return {from:a,to:d.toISOString().slice(0,10)}; }
+  function wkData(){
+    var W=wkRange(), reps=allReps().filter(function(r){ return r.date>=W.from && r.date<=W.to && r.status!=="fix" && r.status!=="deleted"; });
+    var T={}, tot=0, teams={}, noTask={}, ppl={};
+    reps.forEach(function(r){ var tm=r.group||r.who;
+      r.rows.forEach(function(x){ ppl[x.emp]=1; tot+=x.h; teams[tm]=teams[tm]||{h:0,red:0,tl:{}}; teams[tm].h+=x.h; teams[tm].tl[r.who]=1;
+        if(/toolbox/i.test(x.act)) return;
+        if(!task(x.task)){ var k=x.task==="REQ"?"Prośba o nowe zadanie: "+(String(x.det||"").replace(/^PROŚBA:\s*/,"")||((r.req&&r.req[0]&&r.req[0].txt)||"bez opisu")):x.task; noTask[k]=noTask[k]||{h:0,teams:{}}; noTask[k].h+=x.h; noTask[k].teams[tm+" – "+r.who]=1; return; }
+        var o=T[x.task]=T[x.task]||{id:x.task,h:0,teams:{},pcts:[],q:0}; o.h+=x.h; o.teams[tm+" – "+r.who]=1; if(x.pct!==""&&x.pct!=null) o.pcts.push({d:r.date,p:parseFloat(x.pct)}); });
+      (r.qty||[]).forEach(function(m){ if(T[m.task]) T[m.task].q+=m.q; else { T[m.task]={id:m.task,h:0,teams:{},pcts:[],q:m.q}; } }); });
+    var RW=taskRates(W.from,W.to), RC=taskRates(), red=[], warn=[], ok=[];
+    Object.keys(T).forEach(function(id){ var o=T[id]; if(SERVICE.test(id) || o.h<=0) return; var rw=RW[id], rc=RC[id];
+      o.name=tName(id); o.team=Object.keys(o.teams).join(", "); o.rw=rw; o.rc=rc;
+      var pp=o.pcts.sort(function(a,b){ return a.d<b.d?-1:1; }); o.dp = pp.length>1 ? pp[pp.length-1].p-pp[0].p : null;
+      if(rw && rw.rate!=null && rw.norm){ o.unit=normUnit(rw.key); o.lvl = rw.lvl==="data"?"bad":rw.lvl; o.why = rw.lvl==="ok"?"" : "tempo "+fmtQ(Math.round(rw.rate*100)/100)+" rbh/"+o.unit+" przy normie "+fmtQ(rw.norm)+" (alarm od "+fmtQ(rw.alarm)+")"+(rw.over?" · nadwyżka ≈ "+fmtH(Math.round(rw.over))+" rbh":"")+(rw.lvl==="data"?" · sprawdź też wpisane ilości / plan":""); }
+      else if(o.h>=40 && !(o.q>0) && !(o.dp>0)){ o.lvl="bad"; o.why="brak postępu: "+fmtH(Math.round(o.h))+" rbh w tygodniu bez wpisanej ilości i bez wzrostu %"; }
+      else if(rw && rw.rate==null && o.h>=20 && !(rw.q>0) && !(rw.dp>0)){ o.lvl="warn"; o.why="brak ilości przy "+fmtH(Math.round(o.h))+" rbh"; }
+      else { o.lvl="ok"; o.why=""; }
+      (o.lvl==="bad"?red:o.lvl==="warn"?warn:ok).push(o);
+      if(o.lvl==="bad"){ Object.keys(o.teams).forEach(function(k){ var tm=k.replace(/ – .*$/,""); if(teams[tm]) teams[tm].red+=o.h; }); } });
+    var byOver=function(a,b){ return ((b.rw&&b.rw.over)||b.h)-((a.rw&&a.rw.over)||a.h); };
+    red.sort(byOver); warn.sort(byOver); ok.sort(function(a,b){ return b.h-a.h; });
+    var nt=Object.keys(noTask).map(function(k){ return {k:k,h:noTask[k].h,teams:Object.keys(noTask[k].teams).join(", ")}; }).sort(function(a,b){ return b.h-a.h; });
+    var due=$("wkDue").value; if(!due){ var dd=new Date(); dd.setDate(dd.getDate()+2); due=dd.toISOString().slice(0,10); }
+    return {W:W,reps:reps,tot:tot,ppl:Object.keys(ppl).length,teams:teams,red:red,warn:warn,ok:ok,nt:nt,due:due};
+  }
+  $("wkBtn").addEventListener("click",function(){
+    var D=wkData(); if(!D.reps.length){ toast("Brak raportów w tym tygodniu"); return; }
+    var w=window.open("","_blank"); if(!w){ toast("Zezwól na wyskakujące okna"); return; }
+    var n=0, rate=function(o){ return o.rw&&o.rw.rate!=null ? fmtQ(Math.round(o.rw.rate*100)/100)+' <span class=s>/ norma '+fmtQ(o.rw.norm)+' rbh/'+o.unit+'</span>' : '–'; },
+      cum=function(o){ return o.rc&&o.rc.rate!=null ? fmtQ(Math.round(o.rc.rate*100)/100) : '–'; },
+      done=function(o){ var r=o.rw; return r&&r.m2? fmtQ(Math.round(r.m2*10)/10)+' '+normUnit(r.key) : (o.q? fmtQ(o.q)+' '+unitPL((task(o.id)||{}).unit||"") : '–'); };
+    var redH=D.red.map(function(o){ n++; return '<tr class=red><td class=n>'+n+'</td><td><b>'+esc(o.id)+'</b> '+esc(o.name)+'<div class=why>'+esc(o.why)+'</div><div class=s>Odpowiada: '+esc(o.team)+'</div><div class=lab>Wyjaśnienie:</div><div class="ex" contenteditable="true"></div></td><td class=r>'+fmtH(Math.round(o.h))+'</td><td class=r>'+done(o)+'</td><td class=r>'+rate(o)+'</td><td class=r>'+cum(o)+'</td></tr>'; }).join("");
+    var rowH=function(o,cls){ return '<tr class='+cls+'><td></td><td><b>'+esc(o.id)+'</b> '+esc(o.name)+(o.why?'<div class=why>'+esc(o.why)+'</div>':'')+'<div class=s>'+esc(o.team)+'</div></td><td class=r>'+fmtH(Math.round(o.h))+'</td><td class=r>'+done(o)+'</td><td class=r>'+rate(o)+'</td><td class=r>'+cum(o)+'</td></tr>'; };
+    var th='<tr><th>#</th><th>Zadanie</th><th class=r>Rbh w tyg.</th><th class=r>Zrobione w tyg.</th><th class=r>Tempo w tyg.</th><th class=r>Tempo od '+ddmm(normFrom())+'</th></tr>';
+    var ntH=D.nt.length? '<table><tr><th>Wpis bez zadania</th><th>Team (TL)</th><th class=r>Rbh</th></tr>'+D.nt.map(function(x){ return '<tr class=red><td>'+esc(x.k)+'<div class=lab>Wyjaśnienie / do którego zadania:</div><div class="ex" contenteditable="true"></div></td><td>'+esc(x.teams)+'</td><td class=r>'+fmtH(Math.round(x.h))+'</td></tr>'; }).join("")+'</table>' : '<div class=s>Brak – wszystkie godziny są przypisane do zadań.</div>';
+    var tmH='<table><tr><th>Team</th><th>Team Leader</th><th class=r>Rbh</th><th class=r>Rbh na czerwonych zadaniach</th></tr>'+Object.keys(D.teams).sort().map(function(k){ var t=D.teams[k], pc=t.h?Math.round(t.red/t.h*100):0; return '<tr'+(pc>=30?' class=red':'')+'><td>'+esc(k)+'</td><td>'+esc(Object.keys(t.tl).join(", "))+'</td><td class=r>'+fmtH(Math.round(t.h))+'</td><td class=r>'+fmtH(Math.round(t.red))+' ('+pc+'%)</td></tr>'; }).join("")+'</table>';
+    var html='<!DOCTYPE html><html><head><meta charset="utf-8"><title>Podsumowanie tygodnia '+ddmm(D.W.from)+'–'+ddmm(D.W.to)+'</title><style>'+
+      'body{font:12px/1.4 Arial,sans-serif;color:#1b2430;margin:24px}h1{font-size:20px;margin:0 0 4px;color:#0f2238}h2{font-size:13px;color:#0f2238;margin:18px 0 6px;text-transform:uppercase;letter-spacing:.5px}'+
+      '.meta{display:grid;grid-template-columns:repeat(5,1fr);border:1px solid #c9d3df;margin:12px 0}.meta div{padding:6px 8px;border-right:1px solid #c9d3df}.meta div:last-child{border-right:0}.meta span{display:block;font-size:9px;color:#6a7686;text-transform:uppercase}.meta b{font-size:15px}.meta .rd b{color:#c0392b}'+
+      'table{width:100%;border-collapse:collapse;margin:4px 0 10px}th{background:#0f2238;color:#fff;text-align:left;padding:5px 6px;font-size:11px}td{padding:5px 6px;border-bottom:1px solid #dfe5ec;vertical-align:top}.r{text-align:right;white-space:nowrap}td.n{font-weight:700;color:#c0392b;width:18px}'+
+      'tr.red td{background:#fdecea}tr.red td:first-child{border-left:4px solid #c0392b}tr.warn td{background:#fff4e5}tr.warn td:first-child{border-left:4px solid #e08a00}.why{color:#c0392b;font-weight:700;margin-top:2px}tr.warn .why{color:#b5651d}'+
+      '.lab{margin-top:6px;font-size:10px;font-weight:700;color:#6a7686;text-transform:uppercase}.ex{min-height:34px;border:1px dashed #c0392b;background:#fff;padding:5px 6px;border-radius:4px;margin-top:2px}'+
+      '.ask{border:2px solid #c0392b;background:#fdecea;padding:10px 12px;border-radius:6px;margin:10px 0;font-size:13px}tr{break-inside:avoid}'+PRINT_CSS+'.ex:empty:before{content:"wpisz wyjaśnienie…";color:#c0392b}@media print{.ex:empty:before{content:""}}</style></head><body>'+
+      '<div class="bar"><span>Możesz wpisać wyjaśnienia w czerwone pola (kliknij), potem zapisz PDF.</span><button onclick="window.print()">Zapisz PDF</button></div>'+
+      '<h1>Podsumowanie tygodnia '+ddmm(D.W.from)+' – '+ddmm(D.W.to)+'</h1><div class=s>Noble Claus Bachmann · Seavia · dokument wewnętrzny · wygenerowano automatycznie w panelu managera na podstawie raportów TL, '+esc(new Date().toLocaleString("pl-PL"))+'</div>'+
+      '<div class="meta"><div><span>Raporty</span><b>'+D.reps.length+'</b></div><div><span>Ludzie</span><b>'+D.ppl+'</b></div><div><span>Roboczogodziny</span><b>'+fmtH(Math.round(D.tot))+'</b></div><div class=rd><span>Do wyjaśnienia</span><b>'+(D.red.length+D.nt.length)+'</b></div><div><span>Powyżej normy</span><b>'+D.warn.length+'</b></div></div>'+
+      ((D.red.length||D.nt.length)?'<div class="ask"><b>Proszę o pisemne wyjaśnienie pozycji oznaczonych na czerwono do '+ddmm(D.due)+'.</b> Przy każdej: co spowolniło pracę (dostęp, materiał, permit, inne branże, zakres większy niż plan, błędne ilości w raporcie) i co zmieniamy, żeby wrócić do normy.</div>':'<div class=s>W tym tygodniu brak pozycji do wyjaśnienia.</div>')+
+      '<h2>Do wyjaśnienia – ponad alarm / bez postępu</h2>'+(D.red.length?'<table>'+th+redH+'</table>':'<div class=s>Brak.</div>')+
+      '<h2>Godziny bez zadania</h2>'+ntH+
+      '<h2>Powyżej normy – do obserwacji</h2>'+(D.warn.length?'<table>'+th+D.warn.map(function(o){ return rowH(o,"warn"); }).join("")+'</table>':'<div class=s>Brak.</div>')+
+      '<h2>W normie / bez normy</h2>'+(D.ok.length?'<table>'+th+D.ok.map(function(o){ return rowH(o,""); }).join("")+'</table>':'<div class=s>Brak.</div>')+
+      '<h2>Teamy</h2>'+tmH+
+      '<div class=s style="margin-top:14px">Tempo = rbh z raportów TL (bez toolboxów) ÷ zrobione (wpisane ilości albo przyrost % × plan). Normy: '+NORMS.filter(function(x){ return normVal(x[0]); }).map(function(x){ return x[1]+" "+fmtQ(normVal(x[0]))+"/"+fmtQ(alarmVal(x[0])); }).join(" · ")+'.</div></body></html>';
+    w.document.open(); w.document.write(html); w.document.close();
+  });
+  $("wkWa").addEventListener("click",function(){
+    var D=wkData(); if(!D.reps.length){ toast("Brak raportów w tym tygodniu"); return; }
+    var L=["*Podsumowanie tygodnia "+ddmm(D.W.from)+"–"+ddmm(D.W.to)+"* – "+fmtH(Math.round(D.tot))+" rbh, raporty: "+D.reps.length,""];
+    if(!D.red.length && !D.nt.length) L.push("W tym tygodniu wszystko w normie – dzięki!");
+    else { L.push("Proszę o wyjaśnienie do *"+ddmm(D.due)+"*: co spowolniło pracę i co zmieniamy."); L.push("");
+      var n=0; D.red.forEach(function(o){ n++; L.push(n+". *"+o.id+"* "+o.name+" – "+o.why+" ("+o.team+")"); });
+      D.nt.forEach(function(x){ n++; L.push(n+". "+fmtH(Math.round(x.h))+" rbh bez numeru zadania: „"+x.k+"” ("+x.teams+")"); }); }
+    if(D.warn.length){ L.push(""); L.push("Powyżej normy (do obserwacji): "+D.warn.map(function(o){ return o.id+(o.rw&&o.rw.rate!=null?" "+fmtQ(Math.round(o.rw.rate*10)/10):""); }).join(", ")); }
+    L.push(""); L.push("_Wygenerowano automatycznie w panelu managera Norway Project na podstawie raportów TL ("+new Date().toLocaleString("pl-PL",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})+")._");
+    var txt=L.join("\n"), done=function(){ toast("Skopiowano – wklej na WhatsApp"); }, fb=function(){ var ta=el("textarea"); ta.value=txt; document.body.appendChild(ta); ta.select(); try{ document.execCommand("copy"); done(); }catch(x){ toast("Nie udało się skopiować"); } ta.remove(); };
+    if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done,fb); else fb();
+  });
   $("hoBtn").addEventListener("click",function(){
     var D=hoData(); if(!D.reps.length){ toast("Brak raportów rotacji "+D.rot+" w tym okresie"); return; }
     var w=window.open("","_blank"); if(!w){ toast("Zezwól na wyskakujące okna"); return; }
