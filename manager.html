@@ -688,16 +688,46 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     return out;
   }
   function qtyBox(r,qa){
+    fmSplit(r);
     var box=el("div",{"class":"warn",style:"border-color:var(--bad);background:var(--badbg)"});
     box.appendChild(el("b",null,"Kontrola ilości – sprawdź z Team Leaderem przed zatwierdzeniem"));
+    var H={}; r.rows.forEach(function(x){ if(!/toolbox/i.test(x.act)) H[x.task]=(H[x.task]||0)+x.h; });
+    var inp={}, done={};
     qa.forEach(function(a,i){
-      var k=r.id+"|"+i, row=el("label",{style:"display:flex;gap:8px;align-items:flex-start;margin-top:6px;cursor:pointer"});
+      var k=r.id+"|"+i, row=el("label",{style:"display:flex;gap:8px;align-items:flex-start;margin-top:8px;cursor:pointer"});
       var cb=el("input",{type:"checkbox"}); cb.checked=!!qChk[k];
       cb.addEventListener("change",function(){ qChk[k]=cb.checked; render(); });
       row.appendChild(cb); var tx=el("span"); tx.appendChild(el("b",null,a.task+" ")); tx.appendChild(document.createTextNode(tName(a.task)+" – "+a.msg)); row.appendChild(tx);
       box.appendChild(row);
+      var t=task(a.task); if(!t || done[a.task]) return; done[a.task]=1;
+      var u=unitPL(t.unit), q=hasQty(r,a.task)?qtyOf(r,a.task):"", tl=(r.qtyTL&&a.task in r.qtyTL)?r.qtyTL[a.task]:q;
+      var ln=el("div",{style:"display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 0 26px;font-size:13px"});
+      ln.appendChild(el("span",{"class":"muted"},"TL wpisał: "+(tl===""?"–":fmtQ(tl)+" "+u)+" · ilość:"));
+      var qi=el("input",{type:"text",inputmode:"decimal",style:"width:80px;padding:4px 6px"}); qi.value=q===""?"":fmtQ(q); ln.appendChild(qi); ln.appendChild(document.createTextNode(u));
+      var ni=el("input",{type:"text",placeholder:"komentarz do tej pozycji",style:"flex:1 1 220px;padding:4px 6px"}); ni.value=(r.qnote||{})[a.task]||""; ln.appendChild(ni);
+      inp[a.task]={q:qi,n:ni,orig:q,unit:t.unit};
+      box.appendChild(ln);
     });
-    box.appendChild(el("div",{"class":"muted",style:"margin-top:6px"},"Zaznacz każdą pozycję jako sprawdzoną (zgadza się z tym, co jest na decku) – albo odeślij raport „Do poprawy”."));
+    var ta=el("textarea",{rows:"2",placeholder:"Komentarz do raportu (opcjonalnie)",style:"width:100%;margin-top:10px"}); ta.value=r.fcom||""; box.appendChild(ta);
+    var bar=el("div",{"class":"row",style:"margin-top:6px;gap:8px;align-items:center;flex-wrap:wrap"}), sv=el("button",{"class":"btn p sm",type:"button"},"💾 Zapisz ilości i komentarze");
+    sv.addEventListener("click",function(){
+      var changed=[];
+      Object.keys(inp).forEach(function(id){ var o=inp[id], v=String(o.q.value||"").trim(); r.qnote=r.qnote||{}; r.qnote[id]=String(o.n.value||"").replace(/[;\n]/g,",").trim();
+        if(v==="") return; var nv=numQ(v); if(o.orig!=="" && Math.abs(nv-o.orig)<1e-9) return;
+        r.qtyTL=r.qtyTL||{}; if(!(id in r.qtyTL)) r.qtyTL[id]=o.orig;
+        r.qty=(r.qty||[]).filter(function(m){ return m.task!==id; }); r.qty.push({task:id,q:nv,unit:o.unit});
+        changed.push(id+" "+(o.orig===""?"–":fmtQ(o.orig))+" → "+fmtQ(nv));
+        if(!r.qnote[id]) r.qnote[id]="ilość poprawiona przy sprawdzeniu ("+(o.orig===""?"brak":fmtQ(o.orig))+" → "+fmtQ(nv)+")"; });
+      r.fcom=String(ta.value||"").replace(/;/g,",").trim(); r.comment=fmCompose(r);
+      r.fmBy=(st.api&&(st.api.name||st.api.login))||"admin"; r.fmAt=new Date().toLocaleString("pl-PL",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+      if(changed.length){ r.edited=true; r.editedAt=r.fmAt; pushEdit(r); }
+      pushStatus(r); save(); openId[r.id]=true; render();
+      toast(changed.length? "Zapisano – poprawione ilości: "+changed.join(", ") : "Zapisano komentarze");
+    });
+    bar.appendChild(sv);
+    if(r.fmBy) bar.appendChild(el("span",{"class":"muted",style:"font-size:12px"},"zapisał: "+r.fmBy+(r.fmAt?" · "+r.fmAt:"")));
+    box.appendChild(bar);
+    box.appendChild(el("div",{"class":"muted",style:"margin-top:6px"},"Zaznacz każdą pozycję jako sprawdzoną (zgadza się z tym, co jest na decku) – w razie potrzeby popraw ilość i dopisz komentarz – albo odeślij raport „Do poprawy”."));
     return box;
   }
   function qtyAllChecked(r,qa){ for(var i=0;i<qa.length;i++) if(!qChk[r.id+"|"+i]) return false; return true; }
@@ -726,7 +756,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     if(editId===r.id){ bd.appendChild(editor(r)); c.appendChild(bd); return c; }
     if(r.edited) bd.appendChild(el("div",{"class":"edbar"},"✎ Raport poprawiony w panelu"+(r.editedAt?" ("+r.editedAt+")":"")));
     bd.appendChild(st.view==="person" ? personTable(r) : taskTable(r));
-    if(r.comment) bd.appendChild(el("div",{"class":"note"},"Uwaga do Team Leadera: "+r.comment));
+    if(r.comment && !(qa.length && r.status!=="ok")) bd.appendChild(el("div",{"class":"note"},"Komentarz: "+r.comment));
     var a=el("div",{"class":"acts"});
     var qOk=!qa.length || r.status==="ok" || qtyAllChecked(r,qa);
     var ok=el("button",{"class":"btn ok",type:"button"},qOk?"✓ Zatwierdź":"✓ Zatwierdź (najpierw sprawdź ilości)");
@@ -734,7 +764,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     ok.addEventListener("click",function(){ if(!(!qa.length || qtyAllChecked(r,qa))){ toast("Najpierw sprawdź i zaznacz ilości"); return; }
       if(r.rows.some(function(x){ return x.task==="REQ"; })){ toast("Najpierw przypisz prośbę o nowe zadanie (Alerty u góry)"); var ab=$("alrtBox"); if(ab) ab.scrollIntoView({behavior:"smooth"}); return; } r.status="ok"; save(); pushStatus(r); render(); toast("Zatwierdzono"); });
     var fx=el("button",{"class":"btn bad",type:"button"},"✗ Do poprawy");
-    fx.addEventListener("click",function(){ var m=prompt("Co trzeba poprawić? (pójdzie do Team Leadera)", r.comment||(qa.length? "Sprawdź ilości: "+qa.map(function(a){ return a.task+" – "+a.msg; }).join("; ") : "")); if(m===null) return; r.status="fix"; r.comment=m; save(); pushStatus(r); openId[r.id]=true; render(); sendFix(r); });
+    fx.addEventListener("click",function(){ var m=prompt("Co trzeba poprawić? (pójdzie do Team Leadera)", r.comment||(qa.length? "Sprawdź ilości: "+qa.map(function(a){ return a.task+" – "+a.msg; }).join("; ") : "")); if(m===null) return; r.status="fix"; r.comment=m; r.fcom=undefined; save(); pushStatus(r); openId[r.id]=true; render(); sendFix(r); });
     var wa=el("button",{"class":"btn g",type:"button"},"Napisz do TL");
     wa.addEventListener("click",function(){ sendFix(r); });
     var del=el("button",{"class":"btn sm g",type:"button",style:"margin-left:auto"},"Usuń raport");
@@ -750,6 +780,9 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     return c;
   }
   var openId={};
+  // ---------- sprawdzenie foremana: pomiary + uwagi + komentarz ----------
+  function fmSplit(r){ if(r.fcom!==undefined) return; var gen=[], qn={}; String(r.comment||"").split(/\n/).forEach(function(l){ var m=l.match(/^(T-[A-Z0-9]+): (.*)$/); if(m) qn[m[1]]=m[2]; else if(l.trim()) gen.push(l); }); r.fcom=gen.join("\n"); r.qnote=qn; }
+  function fmCompose(r){ var L=[]; if(r.fcom) L.push(r.fcom); Object.keys(r.qnote||{}).forEach(function(k){ if(r.qnote[k]) L.push(k+": "+r.qnote[k]); }); return L.join("\n"); }
   // ---------- edycja raportu ----------
   var editId=null, draft=[], draftQ=[], draftS=[];
   function allPeople(){ var o=[]; Object.keys(GROUPS).forEach(function(g){ GROUPS[g].forEach(function(p){ if(o.indexOf(p.n)<0) o.push(p.n); }); }); return o.sort(); }
@@ -1013,7 +1046,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
         if(cur && cur.id!==id && editId!==cur.id){ cur.rows=r.rows; cur.qty=r.extra.qty; cur.mat=r.extra.mat; cur.stop=r.extra.stop; cur.abs=r.extra.abs; cur.alrt=r.extra.alrt; cur.req=r.extra.req; cur.edited=/Poprawione w panelu/.test(g.text); }
         if(!cur) cur=st.reports[id];
         if(!cur){ cur=st.reports[id]={id:id,who:r.who,date:r.date,group:g.group||groupOf(r.who),rows:r.rows,mat:r.extra.mat,stop:r.extra.stop,abs:r.extra.abs,qty:r.extra.qty,alrt:r.extra.alrt,req:r.extra.req,at:g.received}; n++; }
-        if(!cur.qty) cur.qty=r.extra.qty; cur.sid=g.id; cur.sentBy=g.sentBy||""; cur.status=g.status||"new"; cur.comment=g.comment||""; cur.gphotos=g.photos||[]; cur.imported=!!g.imported; cur.actBy=g.actBy||""; cur.actAt=g.actAt||"";
+        if(!cur.qty) cur.qty=r.extra.qty; cur.sid=g.id; cur.sentBy=g.sentBy||""; cur.status=g.status||"new"; if((cur.comment||"")!==(g.comment||"")) cur.fcom=undefined; cur.comment=g.comment||""; cur.gphotos=g.photos||[]; cur.imported=!!g.imported; cur.actBy=g.actBy||""; cur.actAt=g.actAt||"";
       });
       save(); syncing=false;
       var t=new Date(); $("syncInfo").textContent="✓ "+("0"+t.getHours()).slice(-2)+":"+("0"+t.getMinutes()).slice(-2);
