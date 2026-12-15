@@ -85,6 +85,7 @@
   .tabs button.on{background:var(--navy);color:#fff;box-shadow:none}
   .tab{display:none}.tab.on{display:block}
   .chart{width:100%;height:200px}
+  .wv td,.wv th{padding:5px 6px;font-size:12.5px;vertical-align:top;white-space:nowrap}.wv td.c{text-align:right;min-width:78px}.wv .q{color:#6a7686;font-size:11.5px}.wv tr.tot td{font-weight:700;border-top:2px solid #0f2238}.wv td.wk{background:#f4f6f9}.wv .nm{white-space:normal;min-width:220px;max-width:340px}
   .flag{display:inline-block;font-size:11.5px;font-weight:700;border-radius:6px;padding:2px 7px;margin-left:4px}
   .flag.stop{background:var(--badbg);color:var(--bad)}.flag.slow{background:var(--warnbg);color:var(--warn)}.flag.done{background:var(--okbg);color:var(--ok)}
   .bar{height:8px;border-radius:4px;background:var(--chip);overflow:hidden;min-width:80px}
@@ -161,6 +162,7 @@
   <button data-t="day" class="on" type="button">Dzień</button>
   <button data-t="hist" type="button">Historia</button>
   <button data-t="tasks" type="button">Postęp zadań</button>
+  <button data-t="week" type="button">Tydzień</button>
   <button data-t="gal" type="button">Zdjęcia progress</button>
   <button data-t="hr" type="button">Kadry</button>
   <button data-t="map" type="button">Mapa</button>
@@ -281,6 +283,24 @@
   <section class="card"><h2>Roboczogodziny dziennie</h2><div class="kpis" id="hKpis"></div><svg class="chart" id="hChart" style="margin-top:10px"></svg></section>
   <section class="card"><div class="two"><div><h2>Per projekt</h2><table id="hProj"></table></div><div><h2>Postoje</h2><table id="hStop"></table></div></div></section>
   <section class="card"><h2>Per osoba</h2><table id="hPers"></table></section>
+</div>
+
+<div class="tab" id="tab-week">
+  <section class="card">
+    <h2>Tydzień w liczbach</h2>
+    <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap">
+      <button class="btn g" id="wvPrev" type="button">◀</button>
+      <label class="row" style="gap:6px">Tydzień z dniem <input type="date" id="wvDay" style="width:auto"></label>
+      <button class="btn g" id="wvNext" type="button">▶</button>
+      <label class="row" style="gap:6px">Team <select id="wvTeam" style="width:auto"></select></label>
+      <label class="row" style="gap:6px"><input type="checkbox" id="wvNorm"> tylko zadania z normą</label>
+      <span class="muted" id="wvRange"></span>
+    </div>
+    <div class="muted" style="margin-top:6px">W każdej komórce: <b>rbh</b> · zrobione tego dnia (ilość wpisana przez TL albo przyrost % × plan) · <b>tempo rbh/m²</b> (konstrukcja sufitu rbh/mb) – zielone w normie, żółte powyżej normy, czerwone ponad alarm. Bez toolboxów.</div>
+  </section>
+  <section class="card"><h2>Zadania – dzień po dniu</h2><div id="wvTasks" style="overflow-x:auto"></div></section>
+  <section class="card"><h2>Porównanie teamów – ten sam rodzaj pracy</h2><div id="wvCmp" style="overflow-x:auto"></div></section>
+  <section class="card"><h2>Teamy – rbh dzień po dniu</h2><div id="wvTeams" style="overflow-x:auto"></div></section>
 </div>
 
 <div class="tab" id="tab-tasks">
@@ -613,7 +633,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     renderPhotos(); renderDayExtras(reps);
     try{ renderNormWarn(); }catch(e){ console.error(e); }
     try{ renderAlerts(); }catch(e){ console.error(e); }
-    if(curTab==="hist") renderHist(); if(curTab==="tasks") renderTasks(); if(curTab==="gal") renderGal(); if(curTab==="hr") renderHr(); if(curTab==="map") renderMap();
+    if(curTab==="hist") renderHist(); if(curTab==="tasks") renderTasks(); if(curTab==="week") renderWeekView(); if(curTab==="gal") renderGal(); if(curTab==="hr") renderHr(); if(curTab==="map") renderMap();
   }
   function renderDayExtras(reps){
     var mt=$("matTbl"); mt.innerHTML=""; var h=el("tr"); h.appendChild(el("th",null,"Materiały do zamówienia")); h.appendChild(el("th",null,"Team")); mt.appendChild(h);
@@ -1135,7 +1155,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
   Array.prototype.forEach.call($("tabs").children,function(b){ b.addEventListener("click",function(){
     curTab=b.getAttribute("data-t");
     Array.prototype.forEach.call($("tabs").children,function(x){ x.classList.toggle("on",x===b); });
-    ["day","hist","tasks","gal","hr","map","backup"].forEach(function(t){ $("tab-"+t).classList.toggle("on",t===curTab); });
+    ["day","hist","tasks","week","gal","hr","map","backup"].forEach(function(t){ $("tab-"+t).classList.toggle("on",t===curTab); });
     render(); window.scrollTo(0,0);
   }); });
   // ---------- galeria zdjęć progress ----------
@@ -1704,6 +1724,79 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
       card.appendChild(row); });
     box.appendChild(card);
   }
+  // ---------- zakładka Tydzień ----------
+  function wvUnitOf(t,id){ var nk=normKey({act:t.act||"",name:t.name||""}), u=String(t.unit||"").toLowerCase();
+    if(nk && normUnit(nk)==="mb"){ if(u==="mb") return {u:"mb",f:function(q){ return q; },nk:nk}; if(gridKab(id)&&isM2(u)) return {u:"mb",f:function(q){ return q*KAB_MB/gridKab(id); },nk:nk}; }
+    if(isM2(u)||numQ(t.fac)) return {u:"m²",f:function(q){ return m2of(t,q); },nk:nk};
+    return {u:unitPL(t.unit)||"",f:function(q){ return q; },nk:""}; }
+  function wvNew(id,t){ return {id:id,t:t,h:[0,0,0,0,0,0,0],q:[0,0,0,0,0,0,0],dp:[0,0,0,0,0,0,0],teams:{},U:wvUnitOf(t,id)}; }
+  function wvModel(from,to,team){
+    var days=[], d=new Date(from+"T12:00:00"); for(var i=0;i<7;i++){ days.push(d.toISOString().slice(0,10)); d.setDate(d.getDate()+1); }
+    var reps=allReps().filter(function(r){ return r.status!=="fix" && r.status!=="deleted" && r.date<=to; }).sort(function(a,b){ return a.date<b.date?-1:a.date>b.date?1:0; });
+    var lastP={}, T={}, TM={}, CMP={};
+    reps.forEach(function(r){ var tm=r.group||r.who, inW=r.date>=from, mine=!team||tm===team, di=days.indexOf(r.date), dayP={};
+      r.rows.forEach(function(x){ if(x.pct!==""&&x.pct!=null&&!isNaN(parseFloat(x.pct))) dayP[x.task]=Math.max(dayP[x.task]||0,parseFloat(x.pct)); if(x.status==="Done") dayP[x.task]=100; });
+      if(inW && mine){
+        var ppl={}, o0=TM[tm]=TM[tm]||{h:[0,0,0,0,0,0,0],n:[0,0,0,0,0,0,0],tl:r.who};
+        r.rows.forEach(function(x){ ppl[x.emp]=1; o0.h[di]+=x.h; }); o0.n[di]+=Object.keys(ppl).length;
+        r.rows.forEach(function(x){ if(/toolbox/i.test(x.act)||SERVICE.test(x.task)) return; var t=task(x.task); if(!t) return;
+          var o=T[x.task]=T[x.task]||wvNew(x.task,t); o.h[di]+=x.h; o.teams[tm]=1;
+          if(o.U.nk){ var k=o.U.nk+"|"+tm, cc=CMP[k]=CMP[k]||{nk:o.U.nk,team:tm,h:0,q:0,tasks:{}}; cc.h+=x.h; cc.tasks[x.task]=1; } });
+        (r.qty||[]).forEach(function(m){ var t=task(m.task); if(!t||SERVICE.test(m.task)) return; var o=T[m.task]=T[m.task]||wvNew(m.task,t);
+          var v=o.U.f(m.q); o.q[di]+=v; if(o.U.nk){ var k=o.U.nk+"|"+tm; if(CMP[k]) CMP[k].q+=v; } });
+      }
+      Object.keys(dayP).forEach(function(id){ var p=dayP[id], prev=lastP[id];
+        if(inW && mine && T[id] && prev!=null && p>prev){ var pl=numQ(T[id].t.plan); if(pl) T[id].dp[di]+=T[id].U.f(pl*(p-prev)/100); }
+        lastP[id]=Math.max(prev||0,p); });
+    });
+    return {days:days,T:T,TM:TM,CMP:CMP};
+  }
+  function wvFlag(r,nk,unit){ var nv=nk?normVal(nk):0, na=nk?(alarmVal(nk)||nv*1.4):0; return el("span",{"class":"flag "+(!nv?"":r>na?"stop":r>nv?"slow":"done"),style:"margin:2px 0 0"},fmtQ(Math.round(r*100)/100)+" rbh/"+unit); }
+  function wvCell(h,done,nk,unit){ var td=el("td",{"class":"c"}); if(!h && !done) return td;
+    td.appendChild(el("div",null,h?fmtH(Math.round(h*10)/10):"–"));
+    if(done) td.appendChild(el("div",{"class":"q"},fmtQ(Math.round(done*10)/10)+" "+unit));
+    if(h && done>0) td.appendChild(wvFlag(h/done,nk,unit));
+    else if(h>=16 && nk) td.appendChild(el("div",{"class":"q",style:"color:#c0392b"},"brak ilości"));
+    return td; }
+  function renderWeekView(){
+    var dv=$("wvDay"); if(!dv.value) dv.value=$("day").value||new Date().toISOString().slice(0,10);
+    var d=new Date(dv.value+"T12:00:00"), wd=(d.getDay()+6)%7; d.setDate(d.getDate()-wd); var from=d.toISOString().slice(0,10); d.setDate(d.getDate()+6); var to=d.toISOString().slice(0,10);
+    $("wvRange").textContent=ddmm(from)+" – "+ddmm(to);
+    var sel=$("wvTeam"), cur=sel.value, teams={}; allReps().forEach(function(r){ if(r.date>=from&&r.date<=to) teams[r.group||r.who]=1; });
+    sel.innerHTML=""; sel.appendChild(el("option",{value:""},"Wszystkie")); Object.keys(teams).sort().forEach(function(k){ sel.appendChild(el("option",{value:k},k)); }); sel.value=teams[cur]?cur:"";
+    var M=wvModel(from,to,sel.value), DN=["Pon","Wt","Śr","Czw","Pt","Sob","Nd"], sum=function(a){ return a.reduce(function(s,x){ return s+x; },0); };
+    var box=$("wvTasks"); box.innerHTML="";
+    var L=Object.keys(M.T).map(function(k){ return M.T[k]; }).filter(function(o){ return sum(o.h)>0 && (!$("wvNorm").checked || o.U.nk); }).sort(function(a,b){ return sum(b.h)-sum(a.h); });
+    var tb=el("table",{"class":"wv"}), hr=el("tr"); hr.appendChild(el("th",null,"Zadanie"));
+    M.days.forEach(function(x,i){ hr.appendChild(el("th",{style:"text-align:right"},DN[i]+" "+ddmm(x))); }); hr.appendChild(el("th",{style:"text-align:right"},"Tydzień")); tb.appendChild(hr);
+    var sumH=[0,0,0,0,0,0,0];
+    L.forEach(function(o){ var tr=el("tr"), nm=el("td",{"class":"nm"}); nm.appendChild(el("b",null,o.id+" ")); nm.appendChild(document.createTextNode(tName(o.id)));
+      nm.appendChild(el("div",{"class":"q"},Object.keys(o.teams).sort().join(", ")+(o.U.nk?" · norma "+fmtQ(normVal(o.U.nk))+" rbh/"+o.U.u:""))); tr.appendChild(nm);
+      var H=0, Dn=0; o.h.forEach(function(h,i){ var dn=Math.max(o.q[i],o.dp[i]); H+=h; Dn+=dn; sumH[i]+=h; tr.appendChild(wvCell(h,dn,o.U.nk,o.U.u)); });
+      var wk=wvCell(H,Dn,o.U.nk,o.U.u); wk.className+=" wk"; tr.appendChild(wk); tb.appendChild(tr); });
+    if(!L.length){ var e=el("tr"); e.appendChild(el("td",{colspan:"9","class":"muted"},"Brak raportów w tym tygodniu.")); tb.appendChild(e); }
+    else { var tt=el("tr",{"class":"tot"}); tt.appendChild(el("td",null,"Razem rbh na zadaniach")); sumH.forEach(function(h){ tt.appendChild(el("td",{"class":"c"},h?fmtH(Math.round(h)):"")); }); tt.appendChild(el("td",{"class":"c wk"},fmtH(Math.round(sum(sumH))))); tb.appendChild(tt); }
+    box.appendChild(tb);
+    var cb=$("wvCmp"); cb.innerHTML=""; var byNk={}; Object.keys(M.CMP).forEach(function(k){ var c=M.CMP[k]; (byNk[c.nk]=byNk[c.nk]||[]).push(c); });
+    var ct=el("table",{"class":"wv"}), ch=el("tr"); ["Rodzaj pracy","Team","Zadania","Rbh","Zrobione","Tempo","Norma"].forEach(function(x,i){ ch.appendChild(el("th",i>=3?{style:"text-align:right"}:null,x)); }); ct.appendChild(ch);
+    var nks=Object.keys(byNk); if(!nks.length){ var e2=el("tr"); e2.appendChild(el("td",{colspan:"7","class":"muted"},"Brak zadań z normą w tym tygodniu.")); ct.appendChild(e2); }
+    nks.forEach(function(nk){ var u=normUnit(nk); byNk[nk].sort(function(a,b){ return (a.q?a.h/a.q:1e9)-(b.q?b.h/b.q:1e9); }).forEach(function(c,i){ var tr=el("tr",i===0?{style:"border-top:2px solid #c9d3df"}:null);
+      tr.appendChild(el("td",null,i===0?normLabel(nk):"")); tr.appendChild(el("td",null,c.team)); tr.appendChild(el("td",{"class":"q",style:"white-space:normal"},Object.keys(c.tasks).join(", ")));
+      tr.appendChild(el("td",{"class":"c"},fmtH(Math.round(c.h)))); tr.appendChild(el("td",{"class":"c"},c.q?fmtQ(Math.round(c.q*10)/10)+" "+u:"–"));
+      var rc=el("td",{"class":"c"}); if(c.q>0) rc.appendChild(wvFlag(c.h/c.q,nk,u)); else rc.appendChild(el("span",{"class":"q",style:"color:#c0392b"},"brak ilości")); tr.appendChild(rc);
+      tr.appendChild(el("td",{"class":"c q"},fmtQ(normVal(nk)))); ct.appendChild(tr); }); });
+    cb.appendChild(ct);
+    cb.appendChild(el("div",{"class":"muted",style:"margin-top:6px;font-size:12px"},"Tempo z ilości wpisanych przez TL w tym tygodniu. W każdej grupie najszybszy team na górze."));
+    var tbx=$("wvTeams"); tbx.innerHTML=""; var tt2=el("table",{"class":"wv"}), h2=el("tr"); h2.appendChild(el("th",null,"Team"));
+    M.days.forEach(function(x,i){ h2.appendChild(el("th",{style:"text-align:right"},DN[i]+" "+ddmm(x))); }); h2.appendChild(el("th",{style:"text-align:right"},"Tydzień")); tt2.appendChild(h2);
+    Object.keys(M.TM).sort().forEach(function(k){ var o=M.TM[k], tr=el("tr"), nm=el("td"); nm.appendChild(el("b",null,k)); nm.appendChild(el("div",{"class":"q"},o.tl)); tr.appendChild(nm);
+      o.h.forEach(function(h,i){ var td=el("td",{"class":"c"}); if(h){ td.appendChild(el("div",null,fmtH(Math.round(h*10)/10))); td.appendChild(el("div",{"class":"q"},o.n[i]+" os.")); } tr.appendChild(td); });
+      tr.appendChild(el("td",{"class":"c wk"},fmtH(Math.round(sum(o.h))))); tt2.appendChild(tr); });
+    tbx.appendChild(tt2);
+  }
+  (function(){ function shift(n){ var dv=$("wvDay"), d=new Date((dv.value||new Date().toISOString().slice(0,10))+"T12:00:00"); d.setDate(d.getDate()+n); dv.value=d.toISOString().slice(0,10); renderWeekView(); }
+    $("wvPrev").addEventListener("click",function(){ shift(-7); }); $("wvNext").addEventListener("click",function(){ shift(7); });
+    ["wvDay","wvTeam","wvNorm"].forEach(function(id){ $(id).addEventListener("change",renderWeekView); }); })();
   function renderNormWarn(){
     var w=$("normWarn"); if(!w) return; w.innerHTML="";
     if(!window.__MTS){ try{ if(!MAPM){ var c=mCacheLoad(); if(c) MAPM=mApplyQueue(c.marks); } window.__MTS=MAPM?mapTaskStats():{}; }catch(e){ window.__MTS={}; } }
