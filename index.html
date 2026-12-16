@@ -150,6 +150,16 @@
   .install .r .y{background:var(--navy);color:#fff}.install .r .n{background:#fff;color:var(--muted)}
   .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:.25s;pointer-events:none;z-index:20}
   .toast.show{opacity:1}
+  body.locked main>*:not(#loginCard):not(#outbox){display:none!important}
+  body.locked .bar{display:none!important}
+  .meme{position:fixed;inset:0;z-index:60;background:rgba(8,22,40,.92);display:flex;align-items:center;justify-content:center;padding:18px}
+  .meme .mc{background:#fff;border-radius:18px;max-width:380px;width:100%;padding:18px 18px 16px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+  .meme h3{margin:10px 0 4px;font-size:22px;color:#0b2540}
+  .meme p{margin:4px 0;color:#43566b;font-size:15px}
+  .meme .boat{animation:sail 6s linear infinite}
+  .meme .wave{animation:wv 2s ease-in-out infinite alternate}
+  @keyframes sail{from{transform:translateX(-40px)}to{transform:translateX(200px)}}
+  @keyframes wv{from{transform:translateX(0)}to{transform:translateX(-14px)}}
 </style>
 </head>
 <body>
@@ -1246,7 +1256,7 @@
         return netFetch(it.u||API.u, it.body).then(function(j){
           if(j && j.ok){ PH.del(k); sent++; state.sent=state.sent||{}; var t=new Date(); state.sent[it.date]=("0"+t.getHours()).slice(-2)+":"+("0"+t.getMinutes()).slice(-2); save(); return; }
           var m=String(j&&j.error||"");
-          if(/Zły login|wyłączone|Zaloguj/i.test(m)){ stop=true; toast("Zaloguj się, żeby wysłać zaległy raport"); showLogin(); return; }
+          if(/Zły login|wyłączone|Zaloguj/i.test(m)){ stop=true; if(isOff(m)){ logout(); showMeme(); return; } toast("Zaloguj się, żeby wysłać zaległy raport"); showLogin(); return; }
           stop=true; if(manual) toast("Serwer: "+(m||"błąd"));
         }, function(){ stop=true; if(manual) toast("Nadal brak połączenia"); });
       }); }); });
@@ -1297,7 +1307,7 @@
       btn.disabled=false; btn.textContent="Spróbuj ponownie";
       info.style.color="var(--bad)";
       var msg=String(e&&e.message||"błąd");
-      if(/Zły login|wyłączone|Zaloguj/i.test(msg)){ logout(); info.textContent=msg+". Zaloguj się ponownie (na górze aplikacji) albo wyślij przez WhatsApp poniżej."; $("altBox").style.display="block"; return; }
+      if(/Zły login|wyłączone|Zaloguj/i.test(msg)){ logout(); if(isOff(msg)) showMeme(); info.textContent=msg+". Zaloguj się ponownie (na górze aplikacji) albo wyślij przez WhatsApp poniżej."; $("altBox").style.display="block"; return; }
       info.textContent = (navigator.onLine===false ? "Brak internetu. " : "Nie udało się wysłać ("+msg+"). ")+"Spróbuj, gdy złapiesz zasięg, albo wyślij przez WhatsApp poniżej.";
       $("altBox").style.display="block";
     });
@@ -1372,8 +1382,27 @@
   });
 
   // ---------- logowanie ----------
+  function showMeme(){
+    if(document.getElementById("meme")) return;
+    var d=document.createElement("div"); d.className="meme"; d.id="meme";
+    d.innerHTML='<div class="mc"><svg viewBox="0 0 300 170" width="100%" aria-hidden="true">'
+      +'<rect width="300" height="170" rx="12" fill="#cfe6f7"/><circle cx="248" cy="38" r="18" fill="#ffd24a"/>'
+      +'<g class="boat"><polygon points="40,96 120,96 108,116 52,116" fill="#0b2540"/><rect x="62" y="78" width="40" height="18" fill="#fff" stroke="#0b2540" stroke-width="2"/>'
+      +'<rect x="70" y="66" width="10" height="12" fill="#c23b3b"/><circle cx="72" cy="87" r="3" fill="#0b2540"/><circle cx="84" cy="87" r="3" fill="#0b2540"/><circle cx="96" cy="87" r="3" fill="#0b2540"/>'
+      +'<path d="M75 62 q6 -10 0 -18 q-6 -8 2 -16" stroke="#9aa8b6" stroke-width="3" fill="none"/></g>'
+      +'<g class="wave"><path d="M0 118 q15 -8 30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 V170 H0z" fill="#2b77c0"/></g>'
+      +'<rect x="0" y="140" width="300" height="30" fill="#1f5d99"/>'
+      +'<g transform="translate(18,128)"><rect x="0" y="0" width="34" height="10" fill="#8a6a45"/><rect x="4" y="10" width="4" height="22" fill="#6d5235"/><rect x="26" y="10" width="4" height="22" fill="#6d5235"/></g>'
+      +'<text x="36" y="122" font-size="22">👋</text></svg>'
+      +'<h3>Ten statek już odpłynął 🚢</h3><p>Konto zostało wyłączone.</p><p>Dzięki za wspólną robotę i powodzenia dalej! ⚓</p>'
+      +'<button class="btn ghost" type="button" style="margin-top:12px;width:100%">OK</button></div>';
+    d.querySelector("button").addEventListener("click",function(){ d.remove(); });
+    document.body.appendChild(d);
+  }
+  function isOff(m){ return /wyłączon/i.test(String(m||"")); }
   var SESSION=null; try{ SESSION=JSON.parse(localStorage.getItem("seavia-session")||"null"); }catch(e){}
   function applySession(){
+    document.body.classList.toggle("locked",!SESSION);
     if(SESSION){
       $("loginCard").style.display="none";
       $("hdrSub").innerHTML=""; $("hdrSub").appendChild(document.createTextNode("Zalogowany: "+SESSION.name+" · "));
@@ -1385,7 +1414,7 @@
       save(); renderEntries(); loadQty();
     } else {
       $("hdrSub").textContent="Noble Claus Bachmann · Seavia"; rep.disabled=false;
-      if(API) showLogin();
+      showLogin();
     }
   }
   function showLogin(){ $("loginCard").style.display="block"; window.scrollTo({top:0,behavior:"smooth"}); setTimeout(function(){ $("lgLogin").focus(); },300); }
@@ -1403,11 +1432,18 @@
         SESSION={login:login,pin:pin,name:j.name,role:j.role}; localStorage.setItem("seavia-session",JSON.stringify(SESSION));
         $("lgPin").value=""; err.textContent=""; applySession(); toast("Zalogowano: "+j.name);
       })
-      .catch(function(e){ $("lgBtn").disabled=false; err.style.color="var(--bad)"; err.textContent=(navigator.onLine===false?"Brak internetu – zaloguj się, gdy złapiesz zasięg.":String(e.message||e)); });
+      .catch(function(e){ $("lgBtn").disabled=false; err.style.color="var(--bad)"; err.textContent=(navigator.onLine===false?"Brak internetu – zaloguj się, gdy złapiesz zasięg.":String(e.message||e)); if(isOff(e.message)) showMeme(); });
   });
   $("lgPin").addEventListener("keydown",function(ev){ if(ev.key==="Enter") $("lgBtn").click(); });
 
-  PH.open().then(function(){ renderPeople(); renderEntries(); markQuick(); applySession(); });
+  function checkSession(){
+    if(!SESSION||!API||navigator.onLine===false) return;
+    fetch(API.u,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action:"login",auth:{login:SESSION.login,pin:SESSION.pin}}),redirect:"follow"})
+      .then(function(r){ return r.json(); })
+      .then(function(j){ if(j&&!j.ok&&/Zły login|wyłączon/i.test(String(j.error||""))){ var off=isOff(j.error); logout(); if(off) showMeme(); else $("lgErr").textContent="Zaloguj się ponownie."; } })
+      .catch(function(){});
+  }
+  PH.open().then(function(){ renderPeople(); renderEntries(); markQuick(); applySession(); checkSession(); });
 })();
 </script>
 </body>
