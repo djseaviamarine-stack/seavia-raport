@@ -547,7 +547,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     return {k:"none",c:"#8e44ad",t:"do zrobienia – bez daty"}; }
   function doorMarks(k,W,H,r){ var done=doorDone(), today=new Date().toISOString().slice(0,10), out="";
     DOORS.doors.forEach(function(d){ if(!d.m||d.m[0]!==k) return; var s2=doorSt(d,done,today);
-      out+='<g><title>'+esc(d.t+" · "+d.z+" · "+s2.t)+'</title><circle cx="'+(d.m[1]*W)+'" cy="'+(d.m[2]*H)+'" r="'+(r*1.6)+'" fill="'+s2.c+'" fill-opacity=".2" stroke="'+s2.c+'" stroke-width="3"'+(s2.k==="hold"?' stroke-dasharray="5 4"':'')+' vector-effect="non-scaling-stroke"/></g>'; });
+      out+='<g><title>'+esc(d.t+" · "+d.z+" · "+s2.t)+'</title><circle cx="'+(d.m[1]*W)+'" cy="'+(d.m[2]*H)+'" r="'+(r*0.9)+'" fill="'+s2.c+'" fill-opacity=".2" stroke="'+s2.c+'" stroke-width="3"'+(s2.k==="hold"?' stroke-dasharray="5 4"':'')+' vector-effect="non-scaling-stroke"/></g>'; });
     return out; }
   function renderDoors(){
     var ds=$("drDeck"); if(!ds.options.length){ ["Wszystkie","Main Deck","Tween Deck","Upper Deck","A Deck","B Deck","Wheelhouse Deck"].forEach(function(d){ ds.appendChild(el("option",{value:d},d)); }); ds.onchange=renderDoors; $("drAll").onchange=renderDoors; }

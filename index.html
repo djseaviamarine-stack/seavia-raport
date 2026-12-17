@@ -692,7 +692,7 @@
     if(old && old!==state.date && state.entries.length && state.sent && state.sent[old]){
       if(window.confirm("Wpisy z "+old.split("-").reverse().join(".")+" zostały już wysłane do biura.\n\nWyczyścić je i zacząć nowy raport na "+state.date.split("-").reverse().join(".")+"?\n(Anuluj = zostaw wpisy)")) clearDay(state.date);
     }
-    save(); renderRepeat(); });
+    save(); renderRepeat(); try{ renderDoorToday(); }catch(e){} });
   function clearDay(d){ state.entries.forEach(function(e){ (e.photos||[]).forEach(PH.del); }); state.entries=[]; state.absent={}; state.date=d; $("date").value=d; save(); resetForm(); renderEntries(); }
   grp.addEventListener("change", function(){ state.group=grp.value; selected=[]; renderEntries(); save(); });
 
