@@ -615,6 +615,10 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     allDay.forEach(function(o){ if(o.id===rep.id) return; Object.keys(perPerson(o)).forEach(function(n){ if(m[n]) w.push(n+" jest też w raporcie: "+o.who); }); });
     var unknown=rep.rows.filter(function(r){ return !task(r.task); }).map(function(r){return r.task;});
     if(unknown.length) w.push("Nieznane Task ID: "+Array.from(new Set(unknown)).join(", "));
+    // T-LEA / T-SUP tylko dla Team Leadera (T-SUP: management)
+    var posOf={}; (GROUPS[rep.group]||[]).forEach(function(p){ posOf[p.n]=p.p||""; });
+    var lea={}; rep.rows.forEach(function(r){ var t=String(r.task||"").toUpperCase(); if((t==="T-LEA"||t==="T-SUP") && r.act!=="Toolbox talk" && !/^Team Leader/i.test(posOf[r.emp]||"") && rep.group!=="Management") lea[r.emp+" ("+t+")"]=1; });
+    if(Object.keys(lea).length) w.push("⚠ T-LEA/T-SUP u osoby, która nie jest TL: "+Object.keys(lea).join(", ")+" – przepisz na zadanie, przy którym pracowali");
     return w;
   }
   function dayReports(){ var d=$("day").value; return Object.keys(st.reports).map(function(k){return st.reports[k];}).filter(function(r){return r.date===d;}).sort(function(a,b){return a.group<b.group?-1:1;}); }

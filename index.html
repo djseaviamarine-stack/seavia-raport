@@ -568,13 +568,15 @@
   }
   // ---- pomieszczenie -> praca -> deck ----
   var rsel=$("room"), GEN="__gen";
+  var NO_PICK={"T-LEA":1,"T-SUP":1};   // tylko automatycznie (TL) / panel – TL nie może ich nikomu wpisać
+  function noPick(t){ return !!(t && NO_PICK[String(t.id).toUpperCase()]); }
   function roomOf(t){ return t.loc ? t.loc.trim() : GEN; }
   function roomLabel(r){ return r===GEN ? "Ogólne (team leader, transport, firewatch…)" : tr(r); }
   var WORK_ORDER=[/dismantl|removal|remov|take down/i,/surface prep\b|pin/i,/A60/i,/B15 insulation/i,/angle/i,/wet unit.*panel/i,/white trim/i,/surface preparation/i,/steel sheet/i,/gislaved/i,/grid|profile/i,/ceiling panel/i,/wall panel/i,/door/i];
   function workRank(t){ var a=String(t.act||"")+" "+String(t.name||""); for(var i=0;i<WORK_ORDER.length;i++) if(WORK_ORDER[i].test(a)) return i; return 99; }
   function workLbl(n){ var i=String(n).indexOf(" – "); return i>0 ? cap(String(n).slice(i+3)) : n; }
   function fillRooms(){
-    var cur=rsel.value, R={}; TASKS.forEach(function(t){ if(t.status!=="Done") R[roomOf(t)]=1; });
+    var cur=rsel.value, R={}; TASKS.forEach(function(t){ if(t.status!=="Done" && !noPick(t)) R[roomOf(t)]=1; });
     var list=Object.keys(R).filter(function(r){ return r!==GEN; }).sort(function(a,b){ return roomLabel(a).localeCompare(roomLabel(b),"pl"); });
     rsel.innerHTML=""; rsel.appendChild(el("option",{value:""},"— wybierz pomieszczenie —"));
     if(R[GEN]) rsel.appendChild(el("option",{value:GEN},roomLabel(GEN)));
@@ -586,7 +588,7 @@
     var cur=tsel.value; tsel.innerHTML="";
     var room=rsel.value;
     tsel.appendChild(el("option",{value:""}, room?"— wybierz pracę —":"— najpierw wybierz pomieszczenie —"));
-    var inRoom=TASKS.filter(function(t){ return t.status!=="Done" && room && roomOf(t)===room; }).sort(function(a,b){ return workRank(a)-workRank(b) || tName(a).localeCompare(tName(b),"pl"); });
+    var inRoom=TASKS.filter(function(t){ return t.status!=="Done" && !noPick(t) && room && roomOf(t)===room; }).sort(function(a,b){ return workRank(a)-workRank(b) || tName(a).localeCompare(tName(b),"pl"); });
     var mine=inRoom.filter(isMine), rest=inRoom.filter(function(t){ return !isMine(t); });
     function grpEl(label,list){ if(!list.length) return; var og=el("optgroup",{label:label}), done={};
       list.forEach(function(t){
@@ -616,7 +618,7 @@
       var toks=toksOf(q); if(!toks.length) return [];
       var alt=toks.map(function(k){ return SYN[k]?[k,SYN[k]]:[k]; });
       var res=[];
-      TASKS.forEach(function(t){ if(t.status==="Done") return; var h=hayOf(t), sc=0;
+      TASKS.forEach(function(t){ if(t.status==="Done" || noPick(t)) return; var h=hayOf(t), sc=0;
         for(var i=0;i<alt.length;i++){ var best=-1; alt[i].forEach(function(k){ var p=h.indexOf(k); if(p>=0 && (best<0||p<best)) best=p; }); if(best<0) return; sc+=best; }
         var id=nz(t.id); if(id===toks.join("")||id===nz(q).replace(/\s/g,"")) sc-=10000; else if(id.indexOf(toks[0])===0) sc-=5000;
         if(isMine(t)) sc-=300; if(t.status==="In progress") sc-=100;
@@ -624,7 +626,7 @@
       res.sort(function(a,b){ return a.sc-b.sc || a.t.id.localeCompare(b.t.id); });
       return res.slice(0,8).map(function(r){ return r.t; });
     }
-    function recent(){ try{ return JSON.parse(localStorage.getItem("seavia-recent-tasks")||"[]").map(taskById).filter(function(t){ return t && t.status!=="Done"; }).slice(0,5); }catch(e){ return []; } }
+    function recent(){ try{ return JSON.parse(localStorage.getItem("seavia-recent-tasks")||"[]").map(taskById).filter(function(t){ return t && t.status!=="Done" && !noPick(t); }).slice(0,5); }catch(e){ return []; } }
     function show(list,head,toks){ shown=list; hl=-1; box.innerHTML="";
       if(!list.length){ box.innerHTML='<div class="hd">'+(head||"Nic nie znaleziono – spróbuj inaczej albo wybierz z listy niżej")+'</div>'; box.style.display=inp.value?"block":"none"; return; }
       if(head){ var hd=document.createElement("div"); hd.className="hd"; hd.textContent=head; box.appendChild(hd); }
@@ -929,6 +931,7 @@
     if(!$("date").value){ err.textContent="Wybierz datę."; return; }
     if(tsel.value==="__other" && !/^T-\d{3}$/i.test(reqTxt()) && reqTxt().length<8){ err.textContent="Opisz nowe zadanie: gdzie i co robicie (min. kilka słów)."; $("taskCustom").focus(); return; }
     if(!tid){ err.textContent="Wybierz zadanie."; return; }
+    if(NO_PICK[String(tid).toUpperCase()]){ err.textContent=tid+" dodaje się automatycznie tylko dla Team Leadera. Wybierz zadanie, przy którym ta osoba pracowała."; return; }
     if(selected.length===0){ err.textContent="Zaznacz co najmniej jedną osobę."; return; }
     if(!(h>0 && h<=24)){ err.textContent="Wpisz godziny (0,5–24)."; $("hours").focus(); return; }
     if(pct!=="" && !(pct>=0 && pct<=100)){ err.textContent="% wykonania: 0–100."; return; }
@@ -1108,6 +1111,8 @@
   function qtyOk(task){ return state.entries.some(function(x){ return x.task===task && x.qty!=="" && x.qty!=null; }); }
   $("sendBtn").addEventListener("click",function(){
     if(!rep.value){ toast("Wybierz, kto raportuje"); rep.focus(); return; }
+    var bad=state.entries.filter(function(e){ return NO_PICK[String(e.task).toUpperCase()]; });
+    if(bad.length){ window.alert(bad.map(function(e){ return e.task; }).filter(function(v,i,a){ return a.indexOf(v)===i; }).join(", ")+" może mieć tylko Team Leader – dodaje się automatycznie.\n\nZmień te wpisy na zadanie, przy którym ludzie pracowali:\n\n"+bad.map(function(e){ return e.people.join(", ")+" ("+fmtH(e.hours)+" h)"; }).join("\n")); renderEntries(); return; }
     var miss=[]; state.entries.forEach(function(e){ var t=taskById(e.task); if(t&&t.unit&&!qtyOk(e.task)&&miss.indexOf(e.task)<0) miss.push(e.task); });
     if(miss.length){ toast("Brak ilości (ile zrobiono dziś): "+miss.join(", ")); renderEntries(); var en=document.querySelector("#entries"); if(en) en.scrollIntoView({behavior:"smooth"}); return; }
     // ponad 13 h na osobę w jednym dniu = prawie na pewno wpisy z dwóch dni albo pomyłka
