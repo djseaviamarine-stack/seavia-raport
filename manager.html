@@ -343,7 +343,7 @@
 <div class="tab" id="tab-doors">
   <section class="card"><h2>Drzwi – demontaż wg stref</h2>
     <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap"><label class="row" style="gap:6px;margin:0">Deck <select id="drDeck" style="width:auto"></select></label>
-      <label class="row" style="gap:6px;margin:0"><input type="checkbox" id="drAll" style="width:auto"> pokaż też wstrzymane (żółte) i zdjęte przed 17.12</label></div>
+      <label class="row" style="gap:6px;margin:0"><input type="checkbox" id="drAll" style="width:auto"> pokaż też wstrzymane (żółte) i zdjęte przed 17.12 (żeby je oznaczyć)</label></div>
     <div id="drSum" style="margin-top:8px"></div>
     <div id="drBox" style="overflow-x:auto;margin-top:8px"></div>
     <div class="muted" style="font-size:12px;margin-top:6px">Źródła: plan klienta „Door Removal Plan – until 21 Dec” (daty i statusy z PDF), rysunki stref Z01–Z40 (przekreślone = zdjęte wcześniej, żółte = wstrzymane – na razie nie robimy), raporty TL (drzwi klikane w aplikacji → „Doors removed: …”).</div>
@@ -536,7 +536,18 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
   function isDoorRow(r){ var t=task(r.task); return r.act!=="Toolbox talk" && !!t && /dismantling doors/i.test(t.act||"") && (t.loc==="Doors" || /door/i.test(t.name||"")); }
   function doorDone(){ var m={}; Object.keys(st.reports).forEach(function(k){ var rp=st.reports[k]; rp.rows.forEach(function(r){ var mm=String(r.det||"").match(/Doors removed:\s*([^–]+)/i); if(!mm) return; mm[1].split(",").forEach(function(x){ x=x.trim(); if(!x) return; var o=m[x]=m[x]||{date:rp.date,team:rp.group,who:{}}; if(rp.date<o.date){ o.date=rp.date; o.team=rp.group; o.who={}; } if(rp.date===o.date) o.who[r.emp]=1; }); }); }); return m; }
   var DOOR_FROM="2026-12-17";   // drzwi liczymy od tego dnia
-  function doorSt(d,done,today){ var a=done[d.t];
+  var DOOR_MAN={}; try{ DOOR_MAN=JSON.parse(localStorage.getItem("seavia-door-man")||"{}"); }catch(e){}
+  var doorLoading=false;
+  function doorLoad(){ if(doorLoading||!st.api||!st.api.u) return; doorLoading=true;
+    apiCall({action:"doorList"}).then(function(j){ DOOR_MAN=j.manual||{}; try{ localStorage.setItem("seavia-door-man",JSON.stringify(DOOR_MAN)); }catch(e){} doorLoading=false; if(curTab==="doors") renderDoors(); if(curTab==="map") drawMap(); })
+      .catch(function(e){ doorLoading=false; toast("Drzwi: "+e.message); }); }
+  function doorSetSt(tags,status){ if(!tags.length) return; var today=new Date().toISOString().slice(0,10);
+    apiCall({action:"doorSet",tags:tags,status:status,date:today}).then(function(){ tags.forEach(function(t){ if(status) DOOR_MAN[t]={st:status,date:today,by:(st.api&&st.api.name)||""}; else delete DOOR_MAN[t]; }); toast("Zapisano: "+tags.join(", ")); renderDoors(); doorLoad(); })
+      .catch(function(e){ toast("Błąd zapisu: "+e.message); }); }
+  function doorSt(d,done,today){ var a=done[d.t], mn=DOOR_MAN[d.t], dd=function(x){ return String(x||"").slice(8,10)+"."+String(x||"").slice(5,7); };
+    if(mn && mn.st==="other") return {k:"other",c:"#0e7490",t:"✓ zdjęte – inna firma ("+dd(mn.date)+(mn.by?" · zazn. "+mn.by:"")+")"};
+    if(mn && mn.st==="ours" && !(a && a.date>=DOOR_FROM)) return {k:"ok",c:"#1f9d55",t:"✓ zdjęte – nasza ekipa ("+dd(mn.date)+", ręcznie"+(mn.by?" · "+mn.by:"")+")"};
+    if(mn && mn.st==="wip" && !(a && a.date>=DOOR_FROM)) return {k:"prog",c:"#e67e22",t:"w trakcie ("+dd(mn.date)+(mn.by?" · zazn. "+mn.by:"")+")"};
     if(a && a.date>=DOOR_FROM) return {k:"ok",c:"#1f9d55",t:"✓ zdjęte "+a.date.slice(8,10)+"."+a.date.slice(5,7)+" · "+a.team+" · "+Object.keys(a.who).join(", ")};
     if(d.y) return {k:"hold",c:"#b9a200",t:"🟡 wstrzymane – na razie nie robimy"};
     if(d.x||d.s==="R"||a) return {k:"old",c:"#9aa5b1",t:"zdjęte przed 17.12 (nie liczymy)"};
@@ -551,18 +562,24 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     return out; }
   function renderDoors(){
     var ds=$("drDeck"); if(!ds.options.length){ ["Wszystkie","Main Deck","Tween Deck","Upper Deck","A Deck","B Deck","Wheelhouse Deck"].forEach(function(d){ ds.appendChild(el("option",{value:d},d)); }); ds.onchange=renderDoors; $("drAll").onchange=renderDoors; }
+    if(!renderDoors._l){ renderDoors._l=1; doorLoad(); }
     var dk=ds.value, all=$("drAll").checked, done=doorDone(), today=new Date().toISOString().slice(0,10);
     function stOf(d){ return doorSt(d,done,today); }
     var list=DOORS.doors.filter(function(d){ return dk==="Wszystkie"||d.d===dk; });
     var K={}; DOORS.doors.forEach(function(d){ var k=stOf(d).k; K[k]=(K[k]||0)+1; });
     var todo=DOORS.doors.length-(K.old||0)-(K.hold||0), plan=DOORS.doors.filter(function(d){ return d.p && d.p>=DOOR_FROM; }), pOk=plan.filter(function(d){ return stOf(d).k==="ok"; }).length;
-    $("drSum").innerHTML="<b>Liczymy od 17.12:</b> do zdjęcia "+todo+" drzwi · zdjęte <b>"+(K.ok||0)+"</b> · w trakcie "+(K.prog||0)+(K.late?' · <b style="color:var(--bad)">spóźnione '+K.late+"</b>":"")+" · plan do 21.12: "+pOk+"/"+plan.length+'<br><span class="muted">Wstrzymane (żółte): '+(K.hold||0)+" · zdjęte przed 17.12: "+(K.old||0)+" · mapki: zakładka Mapa → „Drzwi – …”</span>";
-    var h='<table class="t"><tr><th>Deck</th><th>Strefa</th><th>Drzwi</th><th>Pomieszczenie (plan)</th><th>Status</th></tr>';
+    $("drSum").innerHTML="<b>Liczymy od 17.12:</b> do zdjęcia "+todo+" drzwi · zdjęte <b>"+((K.ok||0)+(K.other||0))+"</b> (nasza ekipa "+(K.ok||0)+" · inna firma "+(K.other||0)+") · w trakcie "+(K.prog||0)+(K.late?' · <b style="color:var(--bad)">spóźnione '+K.late+"</b>":"")+" · plan do 21.12: "+pOk+"/"+plan.length+'<br><span class="muted">Wstrzymane (żółte): '+(K.hold||0)+" · zdjęte przed 17.12: "+(K.old||0)+" · mapki: zakładka Mapa → „Drzwi – …”</span>";
+    var canEdit=st.api && (st.api.role==="admin"||st.api.role==="manager"||st.api.role==="site"||!st.api.login);
+    var h=(canEdit?'<div id="drBulk" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 8px"><span class="muted">Zaznaczone: <b id="drN">0</b></span><select id="drSet" style="width:auto"><option value="ours">✓ zdjęte – nasza ekipa</option><option value="other">✓ zdjęte – inna firma</option><option value="wip">w trakcie</option><option value="">↺ usuń ręczny status</option></select><button type="button" class="btn sm" id="drGo" style="width:auto">Zapisz dla zaznaczonych</button><span class="muted" style="font-size:12px">ręczny status widzą wszyscy (też TL-e w aplikacji)</span></div>':'')+'<table class="t"><tr>'+(canEdit?'<th></th>':'')+'<th>Deck</th><th>Strefa</th><th>Drzwi</th><th>Pomieszczenie (plan)</th><th>Status</th></tr>';
     list.sort(function(a,b){ return (a.p||"9")<(b.p||"9")?-1:(a.p||"9")>(b.p||"9")?1:(a.d<b.d?-1:a.d>b.d?1:(a.z<b.z?-1:a.z>b.z?1:0)); });
     list.forEach(function(d){ var s2=stOf(d); if(!all && (s2.k==="old" || s2.k==="hold")) return;
       var col=s2.c;
-      h+="<tr><td>"+esc(d.d)+"</td><td>"+esc(d.z)+(DOORS.zones[d.z]?'<div class="muted" style="font-size:11px">'+esc(DOORS.zones[d.z])+"</div>":"")+"</td><td><b>"+esc(d.t)+"</b>"+(d.y?' <span title="zaznaczone na żółto na rysunku" style="background:#ffe066;padding:0 4px;border-radius:3px;font-size:11px">żółte</span>':"")+"</td><td>"+esc(d.r||"")+'</td><td style="color:'+col+'">'+esc(s2.t)+"</td></tr>"; });
+      h+="<tr>"+(canEdit?'<td><input type="checkbox" class="drCk" data-t="'+esc(d.t)+'" style="width:auto"></td>':"")+"<td>"+esc(d.d)+"</td><td>"+esc(d.z)+(DOORS.zones[d.z]?'<div class="muted" style="font-size:11px">'+esc(DOORS.zones[d.z])+"</div>":"")+"</td><td><b>"+esc(d.t)+"</b>"+(d.y?' <span title="zaznaczone na żółto na rysunku" style="background:#ffe066;padding:0 4px;border-radius:3px;font-size:11px">żółte</span>':"")+"</td><td>"+esc(d.r||"")+'</td><td style="color:'+col+'">'+esc(s2.t)+"</td></tr>"; });
     $("drBox").innerHTML=h+"</table>";
+    if(canEdit){ var upd=function(){ $("drN").textContent=document.querySelectorAll(".drCk:checked").length; };
+      Array.prototype.forEach.call(document.querySelectorAll(".drCk"),function(c){ c.addEventListener("change",upd); });
+      $("drGo").onclick=function(){ var tags=Array.prototype.map.call(document.querySelectorAll(".drCk:checked"),function(c){ return c.getAttribute("data-t"); }); if(!tags.length){ toast("Zaznacz drzwi w tabeli"); return; }
+        var v=$("drSet").value, lab=$("drSet").options[$("drSet").selectedIndex].text; if(!window.confirm(lab+"\n\n"+tags.join(", ")+"\n\nZapisać?")) return; doorSetSt(tags,v); }; }
     // kto robił drzwi
     var rows=[]; Object.keys(st.reports).forEach(function(k){ var rp=st.reports[k]; var by={}; rp.rows.forEach(function(r){ if(!isDoorRow(r)) return; var key=r.task+"|"+(r.det||"")+"|"+(r.notes||""); var o=by[key]=by[key]||{date:rp.date,team:rp.group,st:rp.status,task:r.task,det:r.det||"",notes:r.notes||"",who:[],h:0}; o.who.push(r.emp); o.h+=r.h; }); Object.keys(by).forEach(function(x){ rows.push(by[x]); }); });
     rows.sort(function(a,b){ return a.date<b.date?1:a.date>b.date?-1:(a.team<b.team?-1:1); });
