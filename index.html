@@ -705,6 +705,11 @@
   });
   // ---- ile zrobiono przed dzisiejszym raportem + % liczony z ilości ----
   function qHist(id){ var h=(state.qh||{})[id]||{}; return Object.keys(h).sort().map(function(k){ return {d:k,q:h[k].q,p:h[k].p}; }); }
+  // klatki schodowe A60: zadanie w mb z przelicznikiem 3,95 – TL wpisuje i widzi m², do Excela idą mb
+  function facT(t){ return !!(t && /^(mb|m)$/i.test(String(t.unit||"")) && numQ(t.fac)>0); }
+  function uShow(t){ return facT(t)? "m²" : unitPL(t&&t.unit); }
+  function qShow(t,q){ return facT(t)? Math.round(q*numQ(t.fac)*10)/10 : q; }
+  function qIn(t,v){ return facT(t)? Math.round(v/numQ(t.fac)*1000)/1000 : v; }   // wpisane m² → mb
   function doneBase(t){ var plan=numQ(t.plan), d=$("date").value, qt=QT.t[t.id], mine=((state.qh||{})[t.id]||{})[d];
     var a = qt!=null ? Math.max(0, numQ(qt) - (mine && state.sent && state.sent[d] ? (mine.q||0) : 0)) : 0;
     var b = plan && t.pct!=="" && t.pct!=null && !isNaN(parseFloat(t.pct)) ? plan*parseFloat(t.pct)/100 : 0;
@@ -714,14 +719,14 @@
   function autoPct(t,extra){ var plan=numQ(t.plan); if(!plan) return ""; return Math.min(100, Math.round((doneBase(t)+todayQty(t.id,editIdx)+(Number(extra)||0))/plan*100)); }
   function renderPctAuto(){ var t=taskById(curTaskId()), pa=$("pctAuto"), pi=$("pct");
     if(!autoPctOn(t)){ pi.disabled=false; pa.style.display="none"; return; }
-    var q=$("qty").value===""?0:parseFloat(String($("qty").value).replace(",","."))||0, p=$("status").value==="Done"?100:autoPct(t,q);
-    pi.disabled=true; pi.value=p; pa.style.display="block"; pa.textContent="Liczy się sam z ilości: "+fmtQ(doneBase(t)+todayQty(t.id,editIdx)+q)+" z "+fmtQ(numQ(t.plan))+" "+unitPL(t.unit); }
+    var q=$("qty").value===""?0:qIn(t,parseFloat(String($("qty").value).replace(",","."))||0), p=$("status").value==="Done"?100:autoPct(t,q);
+    pi.disabled=true; pi.value=p; pa.style.display="block"; pa.textContent="Liczy się sam z ilości: "+fmtQ(qShow(t,doneBase(t)+todayQty(t.id,editIdx)+q))+" z "+fmtQ(qShow(t,numQ(t.plan)))+" "+uShow(t); }
   function tlAlerts(){
     var out=[], d=$("date").value, by={};
     state.entries.forEach(function(e){ var t=taskById(e.task); if(!t) return; var o=by[e.task]=by[e.task]||{t:t,q:0,hasQ:false,p:""}; if(e.qty!==""&&e.qty!=null){ o.q+=Number(e.qty)||0; o.hasQ=true; } if(e.pct!==""&&e.pct!=null) o.p=Number(e.pct); });
-    Object.keys(by).forEach(function(id){ var o=by[id], t=o.t, u=unitPL(t.unit||""), H=qHist(id).filter(function(x){ return x.d<d; });
-      if(t.unit && o.q>0 && H.length>=2 && H.slice(-2).every(function(x){ return Number(x.q)===o.q; })) out.push({task:id,txt:"ta sama ilość "+fmtQ(o.q)+" "+u+" trzeci raport z rzędu – czy to faktyczna ilość z dziś?"});
-      var plan=numQ(t.plan); if(t.unit && plan && o.q>0){ var left=Math.max(0,plan-doneBase(t)); if(o.q>left*1.05+0.01) out.push({task:id,txt:"wpisano "+fmtQ(o.q)+" "+u+", a według planu zostało tylko "+fmtQ(Math.round(left*10)/10)+" "+u}); }
+    Object.keys(by).forEach(function(id){ var o=by[id], t=o.t, u=uShow(t), H=qHist(id).filter(function(x){ return x.d<d; });
+      if(t.unit && o.q>0 && H.length>=2 && H.slice(-2).every(function(x){ return Number(x.q)===o.q; })) out.push({task:id,txt:"ta sama ilość "+fmtQ(qShow(t,o.q))+" "+u+" trzeci raport z rzędu – czy to faktyczna ilość z dziś?"});
+      var plan=numQ(t.plan); if(t.unit && plan && o.q>0){ var left=Math.max(0,plan-doneBase(t)); if(o.q>left*1.05+0.01) out.push({task:id,txt:"wpisano "+fmtQ(qShow(t,o.q))+" "+u+", a według planu zostało tylko "+fmtQ(qShow(t,Math.round(left*10)/10))+" "+u}); }
       if(!autoPctOn(t) && o.p!==""){ var last=H.length&&H[H.length-1].p!==""&&H[H.length-1].p!=null ? Number(H[H.length-1].p) : (t.pct!==""&&t.pct!=null&&!isNaN(parseFloat(t.pct))?parseFloat(t.pct):null);
         if(last!=null && o.p<last) out.push({task:id,txt:"% spadł z "+last+"% na "+o.p+"%"}); } });
     return out; }
@@ -735,13 +740,13 @@
     if(t.id==="T-183") box.appendChild(el("div",{style:"margin-top:4px;font-size:13px;color:var(--sea)"},"ℹ Sufit mesy wg planu: 140,8 m² (6 rzędów × 2,6 m, panele Dampa 300 + omegi). 1 panel = 0,78 m² · pełny rząd (32 panele) ≈ 24 m² · pierwszy, krótszy rząd ≈ 13,6 m². Wpisuj m² zamontowanego sufitu."));
     if(/main staircase/i.test((t.loc||"")+" "+(t.name||""))) box.appendChild(el("div",{style:"margin-top:4px;font-size:13px;color:var(--sea)"},"ℹ Main Staircase obejmuje też pomieszczenia z tego samego rysunku (np. janitor) – wpisuj je w to zadanie."));
     if(t.unit){
-      $("qtyBox").style.display="block"; $("qtyUnit").textContent=unitPL(t.unit);
+      $("qtyBox").style.display="block"; $("qtyUnit").textContent=uShow(t);
       var fac=numQ(t.fac), plan=numQ(t.plan);
       var stA60=/staircase/i.test((t.loc||"")+" "+(t.name||"")) && /A60/i.test((t.act||"")+" "+(t.name||"")) && String(t.unit).toLowerCase()==="mb";
       var dn=stA60&&!numQ(t.plan)?null:QT.t[t.id], txt=[];
-      if(stA60) txt.push("Wpisuj mb ściany – liczymy 3,5 m wysokości + 0,45 m na sufit = 3,95 m² na 1 mb");
-      if(dn!=null) txt.push("Zrobione dotąd: "+fmtQ(dn)+(plan?" z "+fmtQ(plan):"")+" "+unitPL(t.unit)+(plan?" · zostało "+fmtQ(Math.max(0,plan-dn)):""));
-      else if(plan) txt.push("Plan: "+fmtQ(plan)+" "+unitPL(t.unit));
+      if(stA60) txt.push("Wpisuj m² izolacji A60 (ściana 3,5 m + 0,45 m na sufit – 1 mb ściany = 3,95 m²)");
+      if(dn!=null) txt.push("Zrobione dotąd: "+fmtQ(qShow(t,dn))+(plan?" z "+fmtQ(qShow(t,plan)):"")+" "+uShow(t)+(plan?" · zostało "+fmtQ(qShow(t,Math.max(0,plan-dn))):""));
+      else if(plan) txt.push("Plan: "+fmtQ(qShow(t,plan))+" "+uShow(t));
       if(fac&&t.unit!=="m²"&&t.unit!=="m2"&&t.unit!=="szt"&&t.unit!=="mb") txt.push("1 "+(/^kab|cabin/i.test(t.unit)?"kabina":unitPL(t.unit))+" ≈ "+fmtQ(fac)+" m²");
       $("qtyInfo").textContent=txt.join(" · ");
       renderDoors(t);
@@ -1010,7 +1015,7 @@
     if(!(h>0 && h<=24)){ err.textContent="Wpisz godziny (0,5–24)."; $("hours").focus(); return; }
     if(pct!=="" && !(pct>=0 && pct<=100)){ err.textContent="% wykonania: 0–100."; return; }
     var tq=taskById(tid), qty="";
-    if(tq && tq.unit && $("qty").value!==""){ qty=parseFloat(String($("qty").value).replace(",",".")); if(!(qty>=0 && qty<=100000)){ err.textContent="Zrobione dziś: wpisz liczbę."; return; } }
+    if(tq && tq.unit && $("qty").value!==""){ qty=parseFloat(String($("qty").value).replace(",",".")); if(!(qty>=0 && qty<=100000)){ err.textContent="Zrobione dziś: wpisz liczbę."; return; } qty=qIn(tq,qty); }
     if(tq && tq.unit && qty===""){
       var hasQ=state.entries.some(function(x,i){ return i!==editIdx && x.task===tid && x.qty!=="" && x.qty!=null; });
       if(!hasQ){ err.textContent="Wpisz ile dziś zrobiliście ("+unitPL(tq.unit)+"). Jeśli nic – wpisz 0."; $("qty").focus(); return; }
@@ -1035,7 +1040,7 @@
     setTask(e.task); if(e.task==="REQ"){ $("taskCustom").value=e.req||""; renderTaskInfo(); }
     formPhotos=(e.photos||[]).slice(); renderFormPhotos();
     selected=e.people.slice(); $("hours").value=e.hours;
-    $("details").value=e.details; $("status").value=e.status||""; $("pct").value=e.pct===""?"":e.pct; $("qty").value=(e.qty===""||e.qty==null)?"":e.qty; $("notes").value=e.notes||""; $("mat").value=e.mat||""; $("stopH").value=e.stopH||""; $("stopR").value=e.stopR||""; $("stopD").value=e.stopD||""; stopVis();
+    $("details").value=e.details; $("status").value=e.status||""; $("pct").value=e.pct===""?"":e.pct; $("qty").value=(e.qty===""||e.qty==null)?"":qShow(taskById(e.task),e.qty); $("notes").value=e.notes||""; $("mat").value=e.mat||""; $("stopH").value=e.stopH||""; $("stopR").value=e.stopR||""; $("stopD").value=e.stopD||""; stopVis();
     $("addBtn").textContent="Zapisz zmiany"; $("cancelBtn").style.display="block"; $("formTitle").textContent="2 · Edytuj wpis";
     renderTaskInfo(); renderPeople(); markQuick();
     window.scrollTo({top: $("form").offsetTop-70, behavior:"smooth"});
@@ -1052,7 +1057,7 @@
       top.appendChild(left);
       top.appendChild(el("div",{"class":"h"}, e.people.length+" × "+fmtH(e.hours)+" h"));
       d.appendChild(top);
-      var meta=[]; if(e.doors&&e.doors.length) meta.push("🚪 "+e.doors.join(", ")); if(t&&t.unit&&!qtyOk(e.task)) meta.push("⚠ BRAK ILOŚCI – kliknij Edytuj i wpisz ile zrobiono"); if(e.status) meta.push(e.status); if(e.pct!=="") meta.push(e.pct+"%"); if(e.qty!==""&&e.qty!=null&&t&&t.unit) meta.push("Zrobione: "+fmtQ(e.qty)+" "+unitPL(t.unit)); if(e.details) meta.push(e.details); if(e.notes) meta.push("Uwagi: "+e.notes); if(e.mat) meta.push("Materiały: "+e.mat); if(e.stopH) meta.push("Postój: "+fmtH(e.stopH)+" h ("+e.stopR+(e.stopD?" – "+e.stopD:"")+")");
+      var meta=[]; if(e.doors&&e.doors.length) meta.push("🚪 "+e.doors.join(", ")); if(t&&t.unit&&!qtyOk(e.task)) meta.push("⚠ BRAK ILOŚCI – kliknij Edytuj i wpisz ile zrobiono"); if(e.status) meta.push(e.status); if(e.pct!=="") meta.push(e.pct+"%"); if(e.qty!==""&&e.qty!=null&&t&&t.unit) meta.push("Zrobione: "+fmtQ(qShow(t,e.qty))+" "+uShow(t)); if(e.details) meta.push(e.details); if(e.notes) meta.push("Uwagi: "+e.notes); if(e.mat) meta.push("Materiały: "+e.mat); if(e.stopH) meta.push("Postój: "+fmtH(e.stopH)+" h ("+e.stopR+(e.stopD?" – "+e.stopD:"")+")");
       if(meta.length) d.appendChild(el("div",{"class":"meta"},meta.join(" · ")));
       d.appendChild(el("div",{"class":"ppl"},e.people.join(", ")));
       if(e.photos && e.photos.length){
@@ -1161,7 +1166,7 @@
     var AA=autoTL(); if(AA) lines.push("# "+TL_TASK+" Team Leader: "+AA.name+" · "+fmtH(AA.hours)+" h · projekt "+AA.proj);
     state.entries.forEach(function(e){
       var t=taskById(e.task);
-      lines.push("# "+e.task+(t?" "+tName(t):"")+": "+e.people.length+" × "+fmtH(e.hours)+" h"+(e.status?" · "+e.status:"")+(e.pct!==""?" · "+e.pct+"%":"")+((e.qty!==""&&e.qty!=null&&t&&t.unit)?" · zrobione "+fmtQ(e.qty)+" "+unitPL(t.unit):"")+(e.photos&&e.photos.length?" · zdjęcia: "+e.photos.length:""));
+      lines.push("# "+e.task+(t?" "+tName(t):"")+": "+e.people.length+" × "+fmtH(e.hours)+" h"+(e.status?" · "+e.status:"")+(e.pct!==""?" · "+e.pct+"%":"")+((e.qty!==""&&e.qty!=null&&t&&t.unit)?" · zrobione "+fmtQ(qShow(t,e.qty))+" "+uShow(t):"")+(e.photos&&e.photos.length?" · zdjęcia: "+e.photos.length:""));
     });
     var SN={}; shortNow().forEach(function(n){ if(state.short[n]) SN[n]=SHORT_EN[state.short[n]]||state.short[n]; });
     var shortTxt=function(n){ return SN[n]||""; };

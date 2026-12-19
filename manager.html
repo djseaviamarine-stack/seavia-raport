@@ -305,7 +305,7 @@
     <div class="muted" style="margin-top:6px">W każdej komórce: <b>rbh</b> · zrobione tego dnia (ilość wpisana przez TL albo przyrost % × plan) · <b>tempo rbh/m²</b> (konstrukcja sufitu rbh/mb) – zielone w normie, żółte powyżej normy, czerwone ponad alarm. Bez toolboxów.</div>
   </section>
   <section class="card" style="border:2px dashed #b7791f"><h2>🧪 Prognoza końca prac <span style="background:#b7791f;color:#fff;border-radius:6px;padding:1px 8px;font-size:12px;letter-spacing:0">TEST</span></h2>
-    <div class="muted" style="font-size:13px;margin:-4px 0 8px"><b>Wersja testowa – liczby orientacyjne, nie podawać klientowi.</b> Tempo = ilość zgłoszona przez TL w ostatnich 7 dniach ÷ 7 (pracujemy codziennie, rotacje się zmieniają). Zostało = plan − zrobione w aplikacji (ilości sprzed aplikacji nie są liczone, więc zadania zaczęte wcześniej mogą wyjść za późno). Prognoza godzinowa per deck jest w zakładce Zadania.</div>
+    <div class="muted" style="font-size:13px;margin:-4px 0 8px"><b>Wersja testowa – liczby orientacyjne, nie podawać klientowi.</b> Tempo = ilość zgłoszona przez TL w ostatnich 7 dniach ÷ 7 (pracujemy codziennie, rotacje się zmieniają). Zostało = plan − zrobione w aplikacji; jeśli zgłoszono więcej niż plan, liczymy plan (100%) – fizycznie nie da się zrobić więcej (ilości sprzed aplikacji nie są liczone, więc zadania zaczęte wcześniej mogą wyjść za późno). Prognoza godzinowa per deck jest w zakładce Zadania.</div>
     <div id="fcBox" style="overflow-x:auto"></div></section>
   <section class="card"><h2>Zadania – dzień po dniu</h2><div id="wvTasks" style="overflow-x:auto"></div></section>
   <section class="card"><h2>Porównanie teamów – ten sam rodzaj pracy</h2><div id="wvCmp" style="overflow-x:auto"></div></section>
@@ -603,6 +603,10 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
   function unitPL(u){ return ({"cabin":"kabin","cabins":"kabin","kab":"kabin","m2":"m²","m²":"m²","mb":"mb","m":"mb","pcs":"szt.","szt":"szt."})[String(u||"").toLowerCase()]||u||""; }
   function unitEN(u){ return ({"kab":"cabins","cabin":"cabins","m2":"m²","m²":"m²","mb":"lm","szt":"pcs"})[String(u||"").toLowerCase()]||u||""; }
   function isM2(u){ return /^(m2|m²)$/i.test(String(u||"")); }
+  // zadania liczone w mb z przelicznikiem (klatki schodowe A60: 1 mb = 3,95 m²) – w panelu pokazujemy m²
+  function isFacT(t){ return !!(t && /^(mb|m)$/i.test(String(t.unit||"")) && numQ(t.fac)>0); }
+  function dispU(t){ return isFacT(t)? "m²" : unitPL(t&&t.unit); }
+  function dispQ(t,q){ return isFacT(t)? Math.round(q*numQ(t.fac)*10)/10 : q; }
   function qtyOf(r,id){ return (r.qty||[]).filter(function(m){return m.task===id;}).reduce(function(a,m){return a+m.q;},0); }
   function hasQty(r,id){ return (r.qty||[]).some(function(m){return m.task===id;}); }
   function tProj(id){ var t=task(id); return t ? (t.proj||"") : ""; }
@@ -768,7 +772,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     var all=allReps().filter(function(o){ return o.id!==r.id && o.status!=="deleted"; });
     Object.keys(H).forEach(function(id){
       var t=task(id); if(!t||!t.unit) return;
-      var h=H[id], u=unitPL(t.unit);
+      var h=H[id], u=dispU(t);
       if(!hasQty(r,id)){ out.push({task:id,msg:"brak ilości (ile zrobiono) przy "+fmtH(h)+" rbh"}); return; }
       var q=qtyOf(r,id);
       if(q===0 && h>=8) out.push({task:id,msg:"wpisane 0 "+u+" przy "+fmtH(h)+" rbh – co robili?"});
@@ -810,13 +814,13 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
       row.appendChild(cb); var tx=el("span"); tx.appendChild(el("b",null,a.task+" ")); tx.appendChild(document.createTextNode(tName(a.task)+" – "+a.msg)); row.appendChild(tx);
       box.appendChild(row);
       var t=task(a.task); if(!t || done[a.task]) return; done[a.task]=1;
-      var u=unitPL(t.unit), q=hasQty(r,a.task)?qtyOf(r,a.task):"", tl=(r.qtyTL&&a.task in r.qtyTL)?r.qtyTL[a.task]:q;
+      var u=dispU(t), q=hasQty(r,a.task)?qtyOf(r,a.task):"", tl=(r.qtyTL&&a.task in r.qtyTL)?r.qtyTL[a.task]:q;
       var ln=el("div",{style:"display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 0 26px;font-size:13px"});
-      ln.appendChild(el("span",{"class":"muted"},"TL wpisał: "+(tl===""?"–":fmtQ(tl)+" "+u)+" · ilość:"));
-      var qi=el("input",{type:"text",inputmode:"decimal",style:"width:80px;padding:4px 6px"}); qi.value=(dr.q&&a.task in dr.q)?dr.q[a.task]:(q===""?"":fmtQ(q)); ln.appendChild(qi); ln.appendChild(document.createTextNode(u));
+      ln.appendChild(el("span",{"class":"muted"},"TL wpisał: "+(tl===""?"–":fmtQ(dispQ(t,tl))+" "+u+(isFacT(t)?" ("+fmtQ(tl)+" mb)":""))+" · ilość:"));
+      var qi=el("input",{type:"text",inputmode:"decimal",style:"width:80px;padding:4px 6px"}); qi.value=(dr.q&&a.task in dr.q)?dr.q[a.task]:(q===""?"":fmtQ(dispQ(t,q))); ln.appendChild(qi); ln.appendChild(document.createTextNode(u));
       var ni=el("input",{type:"text",placeholder:"komentarz do tej pozycji",style:"flex:1 1 220px;padding:4px 6px"}); ni.value=(dr.n&&a.task in dr.n)?dr.n[a.task]:((r.qnote||{})[a.task]||""); ln.appendChild(ni);
       (function(id){ qi.addEventListener("input",function(){ keep("q",id,qi.value); }); ni.addEventListener("input",function(){ keep("n",id,ni.value); }); })(a.task);
-      inp[a.task]={q:qi,n:ni,orig:q,unit:t.unit};
+      inp[a.task]={q:qi,n:ni,orig:q,unit:t.unit,fac:isFacT(t)?numQ(t.fac):0};
       box.appendChild(ln);
     });
     var ta=el("textarea",{rows:"2",placeholder:"Komentarz do raportu (opcjonalnie)",style:"width:100%;margin-top:10px"}); ta.value=("c" in dr)?dr.c:(r.fcom||""); ta.addEventListener("input",function(){ keep("c",null,ta.value); }); box.appendChild(ta);
@@ -825,11 +829,12 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     sv.addEventListener("click",function(){
       var changed=[];
       Object.keys(inp).forEach(function(id){ var o=inp[id], v=String(o.q.value||"").trim(); r.qnote=r.qnote||{}; r.qnote[id]=String(o.n.value||"").replace(/[;\n]/g,",").trim();
-        if(v==="") return; var nv=numQ(v); if(o.orig!=="" && Math.abs(nv-o.orig)<1e-9) return;
+        if(v==="") return; var nv=numQ(v); if(o.fac){ if(o.orig!=="" && Math.abs(nv-Math.round(o.orig*o.fac*10)/10)<0.051) return; nv=Math.round(nv/o.fac*1000)/1000; }   // wpisane m² → mb dla Excela
+        if(o.orig!=="" && Math.abs(nv-o.orig)<1e-9) return;
         r.qtyTL=r.qtyTL||{}; if(!(id in r.qtyTL)) r.qtyTL[id]=o.orig;
         r.qty=(r.qty||[]).filter(function(m){ return m.task!==id; }); r.qty.push({task:id,q:nv,unit:o.unit});
-        changed.push(id+" "+(o.orig===""?"–":fmtQ(o.orig))+" → "+fmtQ(nv));
-        if(!r.qnote[id]) r.qnote[id]="ilość poprawiona przy sprawdzeniu ("+(o.orig===""?"brak":fmtQ(o.orig))+" → "+fmtQ(nv)+")"; });
+        var f=o.fac||1, uu=o.fac?" m²":""; changed.push(id+" "+(o.orig===""?"–":fmtQ(Math.round(o.orig*f*10)/10))+" → "+fmtQ(Math.round(nv*f*10)/10)+uu);
+        if(!r.qnote[id]) r.qnote[id]="ilość poprawiona przy sprawdzeniu ("+(o.orig===""?"brak":fmtQ(Math.round(o.orig*f*10)/10))+" → "+fmtQ(Math.round(nv*f*10)/10)+uu+")"; });
       r.fcom=String(ta.value||"").replace(/;/g,",").trim(); r.comment=fmCompose(r);
       r.fmBy=(st.api&&(st.api.name||st.api.login))||"admin"; r.fmAt=new Date().toLocaleString("pl-PL",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
       if(changed.length){ r.edited=true; r.editedAt=r.fmAt; pushEdit(r); }
@@ -1073,12 +1078,12 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
   function renderEta(){ var box=$("fcBox"); if(!box) return; var today=new Date().toISOString().slice(0,10), from=addDays(today,-6);
     var all=Object.keys(st.reports).map(function(k){ return st.reports[k]; }).filter(function(r){ return r.status!=="deleted" && r.status!=="fix"; });
     var QD={}, Q7={}, D7={}; all.forEach(function(r){ (r.qty||[]).forEach(function(m){ QD[m.task]=(QD[m.task]||0)+m.q; if(r.date>=from && r.date<=today){ Q7[m.task]=(Q7[m.task]||0)+m.q; (D7[m.task]=D7[m.task]||{})[r.date]=1; } }); });
-    var L=(TASKS||[]).filter(function(t){ return t.unit && numQ(t.plan)>0 && t.status!=="Done"; }).map(function(t){ var pl=numQ(t.plan), dn=QD[t.id]||0, left=Math.max(0,pl-dn), rate=(Q7[t.id]||0)/7, days=Object.keys(D7[t.id]||{}).length;
+    var L=(TASKS||[]).filter(function(t){ return t.unit && numQ(t.plan)>0 && t.status!=="Done"; }).map(function(t){ var pl=numQ(t.plan), dn=Math.min(pl,QD[t.id]||0), left=Math.max(0,pl-dn), rate=(Q7[t.id]||0)/7, days=Object.keys(D7[t.id]||{}).length;
       var eta= left<=0 ? "✓ zrobione" : rate>0 ? addDays(today,Math.ceil(left/rate)) : ""; return {t:t,pl:pl,dn:dn,left:left,rate:rate,days:days,eta:eta}; })
       .filter(function(x){ return x.rate>0 || x.dn>0; }).sort(function(a,b){ return (a.eta||"9")<(b.eta||"9")?-1:1; });
     if(!L.length){ box.innerHTML='<div class="muted">Za mało danych o ilościach.</div>'; return; }
-    box.innerHTML='<table><tr><th>Zadanie</th><th>Deck</th><th>Zrobione / plan</th><th>Tempo (7 dni)</th><th>Koniec ok.</th><th>Pewność</th></tr>'+L.map(function(x){ var u=unitPL(x.t.unit);
-      return "<tr><td><b>"+esc(x.t.id)+"</b> "+esc(x.t.pl||x.t.name)+"</td><td>"+esc(x.t.deck||"")+"</td><td>"+fmtQ(x.dn)+" / "+fmtQ(x.pl)+" "+u+"</td><td>"+(x.rate? fmtQ(x.rate)+" "+u+"/dzień" : "—")+"</td><td><b>"+(x.eta? (/^\d/.test(x.eta)? dmy(x.eta) : x.eta) : "brak tempa")+"</b></td><td>"+(x.days>=4?"🟢 dobra":x.days>=2?"🟡 średnia":"🔴 mało danych")+" ("+x.days+" dni)</td></tr>"; }).join("")+"</table>"; }
+    box.innerHTML='<table><tr><th>Zadanie</th><th>Deck</th><th>Zrobione / plan</th><th>%</th><th>Tempo (7 dni)</th><th>Koniec ok.</th><th>Pewność</th></tr>'+L.map(function(x){ var u=dispU(x.t), c=function(q){ return fmtQ(dispQ(x.t,q)); };
+      return "<tr><td><b>"+esc(x.t.id)+"</b> "+esc(x.t.pl||x.t.name)+"</td><td>"+esc(x.t.deck||"")+"</td><td>"+c(x.dn)+" / "+c(x.pl)+" "+u+"</td><td><b>"+Math.min(100,Math.round(x.dn/x.pl*100))+"%</b></td><td>"+(x.left<=0?"—":x.rate? c(x.rate)+" "+u+"/dzień" : "—")+"</td><td><b>"+(x.eta? (/^\d/.test(x.eta)? dmy(x.eta) : x.eta) : "brak tempa")+"</b></td><td>"+(x.days>=4?"🟢 dobra":x.days>=2?"🟡 średnia":"🔴 mało danych")+" ("+x.days+" dni)</td></tr>"; }).join("")+"</table>"; }
   function reportText(r){
     var out=["#SEAVIA-LOG;v1;"+r.who+";"+r.date, "# Poprawione w panelu managera"];
     r.rows.forEach(function(x){ out.push([r.date,x.emp,x.task,x.h,x.act||"",x.det||"",x.notes||"",x.status||"",x.pct||"",x.proj||""].join(";")); });
@@ -1102,7 +1107,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
       var g=by[k], tr=el("tr"), td=el("td");
       td.appendChild(el("b",null,g.task+" ")); td.appendChild(document.createTextNode(g.tb?"Toolbox talk":tName(g.task)));
       var x0=g.rows[0];
-      var tq=task(g.task)||{}, qd=(!g.tb&&hasQty(r,g.task))? "zrobione "+fmtQ(qtyOf(r,g.task))+" "+unitPL(tq.unit)+((!isM2(tq.unit)&&numQ(tq.fac))?" (≈ "+fmtQ(qtyOf(r,g.task)*numQ(tq.fac))+" m²)":"") : "";
+      var tq=task(g.task)||{}, qd=(!g.tb&&hasQty(r,g.task))? "zrobione "+fmtQ(dispQ(tq,qtyOf(r,g.task)))+" "+dispU(tq) : "";
       var extra=[x0.status, x0.pct!==""?x0.pct+"%":"", qd, x0.det, x0.notes].filter(Boolean).join(" · ");
       if(extra) td.appendChild(el("div",{"class":"muted"},extra));
       if(!g.tb) photoThumbs(r.date,g.task,td);
@@ -1615,6 +1620,29 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
         return b; }); })
       .then(function(b){ var url=URL.createObjectURL(b); mapImgUrl[k]=url; return url; });
   }
+  // ---------- kabiny: % gotowych kabin per deck (plansza „cabins”: Upper | A | B obok siebie) ----------
+  var CAB_DECKS=[["Upper Deck",0,0.34,0.205],["A Deck",0.34,0.63,0.48],["B Deck",0.63,1,0.775]], CAB_N={"Upper Deck":56,"A Deck":56,"B Deck":28};
+  function cabStats(L){ var R={}; CAB_DECKS.forEach(function(d){ R[d[0]]={}; });
+    L.forEach(function(m){ var cx=m.kind==="poly"&&m.pts&&m.pts.length? m.pts.reduce(function(a,q){ return a+q[0]; },0)/m.pts.length : (m.x+(m.w||0)/2);
+      var dk=CAB_DECKS.filter(function(d){ return cx>=d[1] && cx<d[2]; })[0]; if(!dk) return;
+      mTasks(m).forEach(function(o){ var t=task(o.id); if(!t || !/kabin|cabin/i.test((t.name||"")+" "+(t.loc||"")+" "+(t.pl||""))) return;
+        var x=R[dk[0]][o.id]=R[dk[0]][o.id]||{n:0,done:0,wip:0,issue:0,ps:0,t:t};
+        var pc= o.st==="done"?100 : (o.pct!==""&&o.pct!=null? Number(o.pct) : 0);
+        x.n++; x.ps+=pc; if(o.st==="done") x.done++; else if(o.st==="issue") x.issue++; else if(o.st==="wip") x.wip++; }); });
+    return R; }
+  function cabShort(t){ var s=String(t.pl||t.name||""); return s.indexOf("–")>=0? s.split("–").slice(1).join("–").trim() : s; }
+  function cabDeckSvg(L,W,H){ var R=cabStats(L), out="", fs=13;
+    CAB_DECKS.forEach(function(d){ var N=CAB_N[d[0]], ids=Object.keys(R[d[0]]), x=d[3]*W, y=0.0575*H;
+      var fin=ids.filter(function(id){ return /^kab/i.test(String(R[d[0]][id].t.unit||"")); })[0];
+      var F=fin&&R[d[0]][fin], extra=F? [F.wip?"w trakcie "+F.wip:"", F.issue?"problem "+F.issue:""].filter(Boolean).join(", ") : "";
+      var head= F? "Kabiny gotowe: "+F.done+"/"+N+" · "+Math.min(100,Math.round(F.done/N*100))+"%"+(extra?" ("+extra+")":"") : (ids.length? "Kabiny – w trakcie" : "Kabiny: brak zaznaczeń");
+      var sub=ids.filter(function(id){ return id!==fin; }).map(function(id){ var o=R[d[0]][id]; return cabShort(o.t).split(" ").slice(0,2).join(" ")+" "+o.done+"/"+N+" ("+Math.min(100,Math.round(o.done/N*100))+"%)"; }).join(" · ");
+      var lines=[{t:head,b:1,c:"#0f2a44"}]; if(sub) lines.push({t:sub,c:"#1f5f99"});
+      var wbox=Math.max.apply(null,lines.map(function(l){ return l.t.length; }))*fs*0.55+14, hbox=lines.length*(fs+3)+6;
+      out+='<g pointer-events="none"><rect x="'+(x-wbox/2)+'" y="'+(y-fs-1)+'" width="'+wbox+'" height="'+hbox+'" rx="5" fill="#fff" fill-opacity=".94" stroke="#0f2a44" stroke-opacity=".3"/>';
+      lines.forEach(function(l,i){ out+='<text x="'+x+'" y="'+(y+i*(fs+3))+'" text-anchor="middle" font-size="'+fs+'" font-weight="'+(l.b?700:500)+'" fill="'+l.c+'" font-family="system-ui,Segoe UI,Arial">'+esc(l.t)+'</text>'; });
+      out+='</g>'; });
+    return out; }
   function drawMap(){
     var sh=mSheet(mapCur); if(!sh) return; var inner=$("mInner"), img=$("mImg"), svg=$("mSvg");
     Array.prototype.forEach.call(document.querySelectorAll("#mMode button"),function(b){ b.classList.toggle("on",b.getAttribute("data-m")===mapMode); });
@@ -1634,6 +1662,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
         out+='<g data-id="'+m.id+'" style="cursor:pointer"><line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+c+'" stroke-width="5" stroke-linecap="round"'+(m.pend?' stroke-dasharray="8 6"':'')+' vector-effect="non-scaling-stroke"/><line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="transparent" stroke-width="18" vector-effect="non-scaling-stroke"/><text x="'+((x1+x2)/2)+'" y="'+((y1+y2)/2-r*0.6)+'" font-size="'+(r*1.1)+'" text-anchor="middle" fill="#0f2238" font-weight="700" font-family="Arial">'+fmtN(mLen(m))+' mb'+(lab&&lab!=="✓"?' · '+lab:'')+'</text></g>'; }
       else out+='<g data-id="'+m.id+'" style="cursor:pointer"><circle cx="'+(m.x*W)+'" cy="'+(m.y*H)+'" r="'+r+'" fill="'+c+'" stroke="#fff" stroke-width="2" vector-effect="non-scaling-stroke"/>'+(lab?'<text x="'+(m.x*W)+'" y="'+(m.y*H)+'" font-size="'+(r*0.85)+'" text-anchor="middle" dominant-baseline="central" fill="#fff" font-weight="700" font-family="Arial">'+lab+'</text>':'')+'</g>'; });
     if(sh.doors) out=doorMarks(sh.k,W,H,r)+out;
+    if(sh.k==="cabins") out+=cabDeckSvg(L,W,H);
     svg.innerHTML=out+'<polyline id="mTmpP" fill="rgba(47,128,237,.18)" stroke="#2f80ed" stroke-width="3" vector-effect="non-scaling-stroke" style="display:none"/><g id="mTmpV"></g><line id="mTmpL" stroke="#2f80ed" stroke-width="4" stroke-linecap="round" vector-effect="non-scaling-stroke" style="display:none"/><text id="mTmpT" font-size="'+(r*1.3)+'" fill="#2f80ed" font-weight="700" font-family="Arial" text-anchor="middle" style="display:none;paint-order:stroke;stroke:#fff;stroke-width:4px"></text><rect id="mTmp" x="0" y="0" width="0" height="0" fill="#2f80ed" fill-opacity=".2" stroke="#2f80ed" stroke-width="2" vector-effect="non-scaling-stroke" style="display:none"/>';
     Array.prototype.forEach.call(svg.querySelectorAll("g[data-id]"),function(g){ g.addEventListener("click",function(e){ if(mapMode!=="view") return; e.stopPropagation(); var m=MAPM.filter(function(x){ return x.id===g.getAttribute("data-id"); })[0]; if(m) mOpen(m); }); });
     if(mapMode==="poly"&&window.mPolyRedraw) mPolyRedraw();
@@ -2239,8 +2268,8 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
       var qc=el("td");
       if(t&&t.unit){
         var dn=QD[id]||0, pl=numQ(t.plan), fc=numQ(t.fac);
-        qc.appendChild(el("div",null,fmtQ(dn)+(pl?" / "+fmtQ(pl):"")+" "+unitPL(t.unit)));
-        if(!isM2(t.unit)&&fc) qc.appendChild(el("div",{"class":"muted"},"≈ "+fmtQ(dn*fc)+(pl?" / "+fmtQ(pl*fc):"")+" m²"));
+        qc.appendChild(el("div",null,fmtQ(dispQ(t,dn))+(pl?" / "+fmtQ(dispQ(t,pl)):"")+" "+dispU(t)));
+        if(!isM2(t.unit)&&fc&&!isFacT(t)) qc.appendChild(el("div",{"class":"muted"},"≈ "+fmtQ(dn*fc)+(pl?" / "+fmtQ(pl*fc):"")+" m²"));
         var gk=gridKab(id); if(gk&&isM2(t.unit)) qc.appendChild(el("div",{"class":"muted"},"≈ "+fmtQ(Math.round(dn/gk*10)/10)+(pl?" / "+fmtQ(Math.round(pl/gk))+" kabin":" kabin")+" · ≈ "+fmtQ(Math.round(dn/gk*KAB_MB))+(pl?" / "+fmtQ(Math.round(pl/gk*KAB_MB)):"")+" mb"));
         if(pl){ var qb=el("div",{"class":"bar"}); qb.appendChild(el("i",{style:"width:"+Math.max(0,Math.min(100,dn/pl*100))+"%"})); qc.appendChild(qb); }
         if(q.h&&dn){ qc.appendChild(el("div",{"class":"muted"},fmtQ((isM2(t.unit)||!fc?dn:dn*fc)/q.h)+" m²/rbh")); }
@@ -2297,7 +2326,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     var stops=[]; reps.forEach(function(r){ (r.stop||[]).forEach(function(x){ stops.push(x); }); });
     var sAgg=stopAgg(reps);
     var rowsH=order.map(function(id){ var t=task(id)||{}, q=T[id];
-      return "<tr><td><b>"+esc(id)+"</b></td><td>"+esc(t.name||"")+"</td><td>"+esc([t.deck,t.loc].filter(Boolean).join(" / "))+"</td><td>"+esc(q.proj||t.proj||"")+"</td><td class=r>"+Object.keys(q.crew).length+"</td><td class=r>"+fmtH(q.h)+"</td><td>"+esc(q.status||t.status||"")+"</td><td class=r>"+(q.pct!==""?esc(q.pct)+"%":"")+(q.qty?"<div style='color:#6a7686;font-size:10px'>today: "+esc(fmtQ(q.qty))+" "+esc(unitEN(t.unit))+((!isM2(t.unit)&&numQ(t.fac))?" (≈ "+esc(fmtQ(q.qty*numQ(t.fac)))+" m²)":"")+"</div>":"")+"</td></tr>"; }).join("");
+      return "<tr><td><b>"+esc(id)+"</b></td><td>"+esc(t.name||"")+"</td><td>"+esc([t.deck,t.loc].filter(Boolean).join(" / "))+"</td><td>"+esc(q.proj||t.proj||"")+"</td><td class=r>"+Object.keys(q.crew).length+"</td><td class=r>"+fmtH(q.h)+"</td><td>"+esc(q.status||t.status||"")+"</td><td class=r>"+(q.pct!==""?esc(q.pct)+"%":"")+(q.qty?"<div style='color:#6a7686;font-size:10px'>today: "+esc(fmtQ(dispQ(t,q.qty)))+" "+esc(isFacT(t)?"m²":unitEN(t.unit))+((!isM2(t.unit)&&numQ(t.fac)&&!isFacT(t))?" (≈ "+esc(fmtQ(q.qty*numQ(t.fac)))+" m²)":"")+"</div>":"")+"</td></tr>"; }).join("");
     var html='<!DOCTYPE html><html><head><meta charset="utf-8"><title>Daily Progress Report '+day+(pdfRot?' – Rotation '+pdfRot:'')+'</title><style>'+
       'body{font:12px/1.4 Arial,sans-serif;color:#1b2430;margin:24px}h1{font-size:20px;margin:0 0 4px;color:#0f2238}'+
       '.meta{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border:1px solid #c9d3df;margin:12px 0}.meta div{padding:6px 8px;border-right:1px solid #c9d3df}.meta div:last-child{border-right:0}.meta span{display:block;font-size:9px;color:#6a7686;text-transform:uppercase;letter-spacing:.5px}'+
@@ -2383,7 +2412,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     return {rot:rot, to:rot==="A"?"B":"A", from:from, toD:to, reps:reps, list:list, ppl:Object.keys(ppl).length, tot:tot, stops:sA, mats:mats, pend:pend};
   }
   function repRotOf(r){ var g=String(r.group||groupOf(r.who)||""), m=g.match(/\b([AB])$/); if(m) return m[1]; var c={A:0,B:0}; (r.rows||[]).forEach(function(x){ var mm=String(groupOf(x.emp)||"").match(/\b([AB])$/); if(mm) c[mm[1]]++; }); return c.A>=c.B?"A":"B"; }
-  function hoQty(x){ if(!x.unit) return ""; var u=unitPL(x.unit); return "w rotacji: "+fmtQ(x.qty)+" "+u+" · razem: "+fmtQ(x.dn)+(x.pl?" z "+fmtQ(x.pl)+" (zostało "+fmtQ(Math.max(0,x.pl-x.dn))+")":"")+" "+(x.pl?"":u); }
+  function hoQty(x){ if(!x.unit) return ""; var t=task(x.id)||{unit:x.unit}, c=function(q){ return fmtQ(dispQ(t,q)); }, u=dispU(t); return "w rotacji: "+c(x.qty)+" "+u+" · razem: "+c(x.dn)+(x.pl?" z "+c(x.pl)+" "+u+" (zostało "+c(Math.max(0,x.pl-x.dn))+")":"")+" "+(x.pl?"":u); }
   $("hoTo").value=$("day").value||today(); $("hoFrom").value=addDays($("hoTo").value,-13); $("hoRot").value=st.rot||"A";
   // ---------- podsumowanie tygodnia (wewnętrzne) ----------
   function wkRange(){ var d=new Date(($("day").value||new Date().toISOString().slice(0,10))+"T12:00:00"), wd=(d.getDay()+6)%7; d.setDate(d.getDate()-wd); var a=d.toISOString().slice(0,10); d.setDate(d.getDate()+6); return {from:a,to:d.toISOString().slice(0,10)}; }
@@ -2417,7 +2446,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     var w=window.open("","_blank"); if(!w){ toast("Zezwól na wyskakujące okna"); return; }
     var n=0, rate=function(o){ return o.rw&&o.rw.rate!=null ? fmtQ(Math.round(o.rw.rate*100)/100)+' <span class=s>/ norma '+fmtQ(o.rw.norm)+' rbh/'+o.unit+'</span>' : '–'; },
       cum=function(o){ return o.rc&&o.rc.rate!=null ? fmtQ(Math.round(o.rc.rate*100)/100) : '–'; },
-      done=function(o){ var r=o.rw; return r&&r.m2? fmtQ(Math.round(r.m2*10)/10)+' '+normUnit(r.key) : (o.q? fmtQ(o.q)+' '+unitPL((task(o.id)||{}).unit||"") : '–'); };
+      done=function(o){ var r=o.rw; return r&&r.m2? fmtQ(Math.round(r.m2*10)/10)+' '+normUnit(r.key) : (o.q? fmtQ(dispQ(task(o.id)||{},o.q))+' '+dispU(task(o.id)||{}) : '–'); };
     var redH=D.red.map(function(o){ n++; return '<tr class=red><td class=n>'+n+'</td><td><b>'+esc(o.id)+'</b> '+esc(o.name)+'<div class=why>'+esc(o.why)+'</div><div class=s>Odpowiada: '+esc(o.team)+'</div></td><td class=r>'+fmtH(Math.round(o.h))+'</td><td class=r>'+done(o)+'</td><td class=r>'+rate(o)+'</td><td class=r>'+cum(o)+'</td></tr>'; }).join("");
     var rowH=function(o,cls){ return '<tr class='+cls+'><td></td><td><b>'+esc(o.id)+'</b> '+esc(o.name)+(o.why?'<div class=why>'+esc(o.why)+'</div>':'')+'<div class=s>'+esc(o.team)+'</div></td><td class=r>'+fmtH(Math.round(o.h))+'</td><td class=r>'+done(o)+'</td><td class=r>'+rate(o)+'</td><td class=r>'+cum(o)+'</td></tr>'; };
     var th='<tr><th>#</th><th>Zadanie</th><th class=r>Rbh w tyg.</th><th class=r>Zrobione w tyg.</th><th class=r>Tempo w tyg.</th><th class=r>Tempo od '+ddmm(normFrom())+'</th></tr>';
@@ -2531,7 +2560,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     var D=hoData(); if(!D.reps.length){ toast("Brak raportów rotacji "+D.rot+" w tym okresie"); return; }
     var open=D.list.filter(function(x){ return !x.done; }), L=["*Przekazanie zmiany – rotacja "+D.rot+" → "+D.to+"* ("+ddmm(D.from)+"–"+ddmm(D.toD)+")",""], dk=null;
     open.forEach(function(x){ if(x.deck!==dk){ L.push("*"+x.deck+"*"); dk=x.deck; }
-      L.push("• "+x.id+" "+x.name+(x.pct!==""?" – "+x.pct+"%":"")+(x.pl&&x.unit?" – zostało "+fmtQ(Math.max(0,x.pl-x.dn))+" "+unitPL(x.unit):"")); });
+      L.push("• "+x.id+" "+x.name+(x.pct!==""?" – "+x.pct+"%":"")+(x.pl&&x.unit?" – zostało "+fmtQ(dispQ(task(x.id)||{unit:x.unit},Math.max(0,x.pl-x.dn)))+" "+dispU(task(x.id)||{unit:x.unit}):"")); });
     var fin=D.list.filter(function(x){ return x.done; }).length;
     L.push(""); L.push("Skończone w rotacji: "+fin+" zadań · postoje (7 dni): "+D.stops.length+" · materiały do zamówienia: "+D.mats.length);
     var txt=L.join("\n");
@@ -2576,9 +2605,10 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
       var prog = q.pct!=="" ? (q.pct0!==""&&q.pct0!==q.pct ? en(q.pct0)+"% → "+en(q.pct)+"%" : en(q.pct)+"%") : "";
       var qty="";
       if(t.unit && (q.qty || QD[id])){
-        var m2=function(v){ return (!isM2(t.unit)&&fc) ? " (≈ "+en(v*fc)+" m²)" : ""; };
-        qty = (q.qty? "This week: "+en(q.qty)+" "+esc(u)+m2(q.qty) : "This week: –")+
-              "<br>To date: "+en(QD[id]||0)+(pl?" / "+en(pl):"")+" "+esc(u)+(pl?" ("+Math.round((QD[id]||0)/pl*100)+"%)":"");
+        var F=isFacT(t), cv=function(v){ return F? Math.round(v*fc*10)/10 : v; }; if(F) u="m²";
+        var m2=function(v){ return (!isM2(t.unit)&&fc&&!F) ? " (≈ "+en(v*fc)+" m²)" : ""; };
+        qty = (q.qty? "This week: "+en(cv(q.qty))+" "+esc(u)+m2(q.qty) : "This week: –")+
+              "<br>To date: "+en(cv(QD[id]||0))+(pl?" / "+en(cv(pl)):"")+" "+esc(u)+(pl?" ("+Math.round((QD[id]||0)/pl*100)+"%)":"");
       }
       return "<tr><td><b>"+esc(id)+"</b></td><td>"+esc(t.name||"")+"<div class=s>"+esc([t.deck,t.loc].filter(Boolean).join(" / "))+"</div></td><td>"+esc(q.proj||t.proj||"")+"</td>"+
         "<td class=r>"+Object.keys(q.days).length+"</td><td class=r>"+Object.keys(q.crew).length+"</td><td class=r>"+en(q.h)+"</td>"+
