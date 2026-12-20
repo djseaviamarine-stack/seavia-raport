@@ -178,6 +178,10 @@
     <div id="closeOut" style="margin-top:8px"></div>
     <div id="mgmtBox" style="margin-top:8px"></div>
   </section>
+  <section class="card" id="issCard"><h2>Zgłoszenia problemów <span class="muted" id="issCnt" style="text-transform:none;letter-spacing:0;font-weight:400"></span></h2>
+    <div class="row" style="gap:8px;align-items:center"><button class="btn" id="issRef" type="button" style="width:auto">↻ Odśwież</button><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="issDone" style="width:auto"> pokaż załatwione</label></div>
+    <div id="issBox" style="margin-top:8px"></div>
+  </section>
   <section class="card" id="pushCard"><h2>Powiadomienia push</h2>
     <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button class="btn g" id="pushOn" type="button" style="width:auto">🔔 Włącz powiadomienia na tym urządzeniu</button><span class="muted" id="pushInfo" style="font-size:12px"></span></div>
     <div id="pushSendBox" style="display:none;margin-top:10px">
@@ -2871,6 +2875,25 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     if(!add.length){ $("trMsg").textContent="Wszyscy na "+dmy(S)+" już są na liście."; return; }
     if(Date.now()-trAutoArm>5000){ trAutoArm=Date.now(); $("trMsg").textContent="Dodać "+add.length+" wpisów na "+dmy(S)+" (zjazd "+outR+", przyjazd "+inR+")? Kliknij jeszcze raz."; return; }
     trAutoArm=0; $("trMsg").textContent="Dodaję…"; trSave(add,"Dodano "+add.length+" wpisów").then(function(){ $("trMsg").textContent="Daty możesz poprawić w tabeli (np. przyjazd dzień wcześniej)."; }); });
+
+  // ---------- zgłoszenia problemów ----------
+  var ISS=null, issAt=0;
+  function issLoad(force){ if(!st.api || (!force && Date.now()-issAt<60000)) { issRender(); return; } issAt=Date.now();
+    apiCall({action:"issueList"}).then(function(j){ ISS=j.items||[]; issRender(); }).catch(function(e){ $("issBox").textContent="✗ "+(e.message||e); }); }
+  function issRender(){ var box=$("issBox"); if(!box) return; $("issCard").style.display=st.api?"":"none"; if(!ISS){ box.textContent=st.api?"Wczytuję…":""; return; }
+    var open=ISS.filter(function(x){ return x.status!=="done"; }); $("issCnt").textContent=open.length?("otwarte: "+open.length):"brak otwartych";
+    var L=$("issDone").checked?ISS:open; box.innerHTML=""; if(!L.length){ box.appendChild(el("div",{"class":"muted"},"Brak zgłoszeń.")); return; }
+    L.forEach(function(x){ var d=el("div",{style:"border:1px solid var(--line);border-left:4px solid "+(x.status==="done"?"#1f9d55":"#c0392b")+";border-radius:8px;padding:8px;margin:6px 0"});
+      d.appendChild(el("div",null,(x.status==="done"?"✓ ":"⚠ ")+x.at+" · "+x.cat+(x.deck||x.place?" · "+[x.deck,x.place].filter(Boolean).join(", "):"")+" · "+x.by+(x.group?" ("+x.group+")":"")));
+      d.appendChild(el("div",{style:"font-weight:600;margin-top:3px"},x.desc)); if(x.descEn) d.appendChild(el("div",{"class":"muted",style:"font-size:12px"},"EN: "+x.descEn));
+      if((x.photos||[]).length){ var ph=el("div",{style:"display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"}); x.photos.forEach(function(p){ var a=el("a",{href:"https://drive.google.com/file/d/"+encodeURIComponent(p.id)+"/view",target:"_blank",rel:"noopener"}); var im=el("img",{src:gThumb(p.id,300),style:"height:90px;border-radius:6px"}); a.appendChild(im); ph.appendChild(a); }); d.appendChild(ph); }
+      if(x.status==="done") d.appendChild(el("div",{"class":"muted",style:"font-size:12px;margin-top:4px"},"Załatwił: "+x.doneBy+" "+x.doneAt+(x.answer?" · "+x.answer:"")));
+      else { var r=el("div",{"class":"row",style:"gap:6px;margin-top:6px"}); var inp=el("input",{placeholder:"Odpowiedź dla TL (opcjonalnie), np. panele będą jutro rano",style:"flex:1"}); var b=el("button",{type:"button","class":"btn g",style:"width:auto"},"✓ Załatwione");
+        b.addEventListener("click",function(){ b.disabled=true; apiCall({action:"issueSet",id:x.id,status:"done",answer:inp.value.trim()}).then(function(){ toast("Oznaczono jako załatwione – TL dostał powiadomienie"); issLoad(true); }).catch(function(e){ b.disabled=false; toast("✗ "+(e.message||e)); }); });
+        r.appendChild(inp); r.appendChild(b); d.appendChild(r); }
+      box.appendChild(d); }); }
+  $("issRef").addEventListener("click",function(){ issLoad(true); }); $("issDone").addEventListener("change",issRender);
+  setTimeout(function(){ try{ issLoad(true); }catch(e){} },2500); setInterval(function(){ if(curTab==="day" && document.visibilityState==="visible") issLoad(false); },120000);
   if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")) navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).catch(function(){});
   fillCfg();
   dbOpen().then(function(){ render(); sync(true); });

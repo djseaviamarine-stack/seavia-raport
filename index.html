@@ -217,6 +217,19 @@
     </div>
   </section>
 
+  <section class="card" id="issCard">
+    <div class="row" style="gap:8px"><button class="btn" id="issOpen" type="button" style="background:#c0392b;color:#fff">⚠ Zgłoś problem</button><button class="btn ghost" id="issMine" type="button">Moje zgłoszenia</button></div>
+    <div id="issForm" style="display:none;margin-top:10px">
+      <label for="issCat">Rodzaj</label><select id="issCat"><option>Brak materiału</option><option>Uszkodzenie</option><option>BHP / bezpieczeństwo</option><option>Blokada pracy (czekamy)</option><option>Narzędzia / sprzęt</option><option>Inne</option></select>
+      <div class="row"><div><label for="issDeck">Deck</label><select id="issDeck"><option value="">—</option><option>Tween Deck</option><option>Main Deck</option><option>Upper Deck</option><option>A Deck</option><option>B Deck</option><option>Wheelhouse Deck</option></select></div>
+      <div><label for="issPlace">Miejsce</label><input id="issPlace" placeholder="np. kabina 412, galley"></div></div>
+      <label for="issDesc">Co się dzieje? <small style="color:var(--muted)">(można dyktować mikrofonem z klawiatury)</small></label><textarea id="issDesc" rows="3" placeholder="np. brak paneli sufitowych 600x600, stoimy od 10:00"></textarea>
+      <label for="issPh">Zdjęcia (max 4)</label><input id="issPh" type="file" accept="image/*" capture="environment" multiple>
+      <button class="btn primary" id="issSend" type="button" style="margin-top:10px">Wyślij zgłoszenie</button><div class="muted" id="issInfo" style="margin-top:6px"></div>
+    </div>
+    <div id="issList" style="display:none;margin-top:10px"></div>
+  </section>
+
   <section class="card" id="todayCard">
     <h2 id="todayTitle" style="display:none">Zadania na dziś</h2>
     <div id="todayList" style="display:none"></div>
@@ -230,6 +243,12 @@
 
   <section class="card" id="form">
     <h2 id="formTitle">2 · Dodaj wpis</h2>
+    <div id="dictBox" style="margin-bottom:10px;padding:10px;border-radius:10px;background:rgba(15,118,110,.07);border:1px solid rgba(15,118,110,.3)">
+      <b>🎤 Powiedz, co robiliście</b> <small style="color:var(--muted)">kto · co · gdzie · ile godzin – aplikacja zaproponuje zadanie</small>
+      <textarea id="dictTxt" rows="2" style="margin-top:6px" placeholder="np. Kowalski i Dettlaff montowali panele sufitowe w kabinach na Upper decku, jedenaście i pół godziny"></textarea>
+      <div class="row" style="gap:8px;margin-top:6px"><button class="btn ghost" id="dictMic" type="button">🎤 Mów</button><button class="btn" id="dictGo" type="button">Dopasuj zadanie</button></div>
+      <div id="dictOut" style="margin-top:6px"></div>
+    </div>
     <div id="doorToday" style="display:none;margin:0 0 10px;padding:10px;border-radius:10px;background:rgba(47,128,237,.08);border:1px solid rgba(47,128,237,.35)"></div>
     <div class="srch"><span class="ic">🔍</span><input id="tSearch" type="search" autocomplete="off" enterkeyhint="search" placeholder="Szukaj zadania: galley, A60, kabiny B Deck, T-050…"><button class="clr" id="tSearchClr" type="button" aria-label="Wyczyść">×</button></div>
     <div class="sug" id="tSug"></div>
@@ -421,7 +440,7 @@
   function foremanNow(){ var g=String(grp.value||""), r=g.slice(-1); return FOREMEN[r] || null; }
   var RECEIVER_EMAIL = "";          // np. "dawid@firma.pl"
   var TOOLBOX_H = 0.5;
-  var QUICK_HOURS = [10, 7, 5, 4.5, 4, 2.5, 1];
+  var QUICK_HOURS = [12, 10, 7, 5, 4.5, 4, 2.5, 1];
 
   var APP_VERSION = "11.12.2026 13:09";
   var BUILD_TS = 1797759251129;   // kiedy lista zadań w pliku była aktualna – starsza lista z linku jest ignorowana
@@ -1610,6 +1629,66 @@
     box.appendChild(document.createTextNode(" ")); box.appendChild(a); }
   function alertBox(m){ toast(m); }
   function pushRefreshTL(){ if(SESSION && pushIsOn()) pushEnable(tmPost,pushInfoTL(),true).catch(function(){}); }
+
+  // ---------- zgłoszenia problemów ----------
+  var issFiles=[];
+  function issPost(b){ return tmPost(b); }
+  $("issOpen").addEventListener("click",function(){ var f=$("issForm"); f.style.display=f.style.display==="none"?"block":"none"; $("issList").style.display="none"; if(f.style.display==="block") $("issDesc").focus(); });
+  $("issPh").addEventListener("change",function(){ issFiles=Array.prototype.slice.call(this.files||[],0,4); $("issInfo").textContent=issFiles.length?("Zdjęć: "+issFiles.length):""; });
+  $("issSend").addEventListener("click",function(){ var d=clean($("issDesc").value); if(d.length<3){ $("issInfo").textContent="Opisz problem."; return; } if(!SESSION){ showLogin(); return; }
+    var b=this; b.disabled=true; $("issInfo").textContent="Wysyłam…";
+    Promise.all(issFiles.map(function(f){ return compress(f).then(blobB64).then(function(x){ return {name:f.name||"problem.jpg",data:x}; }); })).then(function(ph){
+      var body={action:"issueAdd",cid:"i"+Date.now().toString(36),cat:$("issCat").value,deck:$("issDeck").value,place:clean($("issPlace").value),desc:d,date:$("date").value,group:grp.value,photos:ph};
+      return issPost(body).then(function(){ toast("✓ Zgłoszenie wysłane – PM dostał powiadomienie"); $("issDesc").value=""; $("issPlace").value=""; $("issPh").value=""; issFiles=[]; $("issInfo").textContent=""; $("issForm").style.display="none"; })
+        .catch(function(e){ if(navigator.onLine===false || /fetch|network/i.test(String(e&&e.message))){ body.auth={login:SESSION.login,pin:SESSION.pin}; return obAdd({u:API.u,body:body,date:$("date").value,who:"Zgłoszenie: "+body.cat,at:Date.now()}).then(function(){ toast("Brak zasięgu – zgłoszenie wyślę automatycznie"); $("issForm").style.display="none"; }); } throw e; });
+    }).catch(function(e){ $("issInfo").textContent="✗ "+(e.message||e); }).then(function(){ b.disabled=false; });
+  });
+  $("issMine").addEventListener("click",function(){ var L=$("issList"); if(L.style.display==="block"){ L.style.display="none"; return; } L.style.display="block"; $("issForm").style.display="none"; L.textContent="Wczytuję…";
+    issPost({action:"issueList"}).then(function(j){ L.innerHTML=""; if(!(j.items||[]).length){ L.textContent="Brak zgłoszeń."; return; }
+      j.items.forEach(function(x){ L.appendChild(el("div",{style:"padding:6px 0;border-bottom:1px solid var(--line)"},(x.status==="done"?"✓ ":"● ")+x.date.split("-").reverse().slice(0,2).join(".")+" · "+x.cat+" · "+x.desc+(x.answer?" → "+x.answer:"")+(x.status==="done"?" (załatwione)":" (otwarte)"))); }); })
+      .catch(function(e){ L.textContent="✗ "+(e.message||e); }); });
+
+  // ---------- dyktowanie: rozpoznanie osób, godzin, decku i zadania (offline) ----------
+  function nrm(s){ return String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ł/g,"l"); }
+  var NUMW={"jeden":1,"jedna":1,"dwa":2,"dwie":2,"trzy":3,"cztery":4,"piec":5,"szesc":6,"siedem":7,"osiem":8,"dziewiec":9,"dziesiec":10,"jedenascie":11,"dwanascie":12,"pol":0.5};
+  function dictHours(t){ var m=t.match(/(\d{1,2}(?:[.,]\d)?)\s*(?:h\b|godz|godzin)/) || t.match(/(\d{1,2}(?:[.,]5))/); if(m) return parseFloat(m[1].replace(",","."));
+    var w=t.match(/\b(jeden|jedna|dwa|dwie|trzy|cztery|piec|szesc|siedem|osiem|dziewiec|dziesiec|jedenascie|dwanascie)\b(\s+i\s+pol)?\s*(godzin|godziny|godzine|h)?/); if(w && (w[2]||w[3])) return NUMW[w[1]]+(w[2]?0.5:0); if(/\bpol godziny\b/.test(t)) return 0.5; return 0; }
+  var DECKW=[["Tween Deck",/\b(tween|twin|tlin|twen)/],["Main Deck",/\b(main|mejn|mein|glowny pokl)/],["Upper Deck",/\b(upper|aper|uper|apper)/],["Wheelhouse Deck",/\b(wheelhouse|wilhaus|wheel|sterowk|wilhous)/],["A Deck",/\b(a deck|a dek|a deku|a dekk|pokladzie a|na a\b|ej dek)/],["B Deck",/\b(b deck|b dek|b deku|pokladzie b|na b\b|bi dek)/]];
+  var CONC=[[/kabin|cabin/,["cabin","kabin"]],[/korytarz|corridor/,["corridor","korytarz"]],[/klatk|schod|stair/,["stair","klatk"]],[/glown/,["main staircase","glowna"]],[/boczn|\bps\b|stb|lew|praw/,["staircase ps","staircase stb","boczn"]],[/kuchni|galley|gali|kambuz/,["galley","kuchni"]],[/mes|mess/,["mess"]],[/pralni|laundry/,["laundry","pralni"]],[/szatni|change room|przebieral/,["change room","szatni"]],[/biur|office/,["office","biur"]],[/silowni|gym/,["gym"]],[/cardio/,["cardio"]],[/kawiar|coffee/,["coffee"]],[/internet/,["internet"]],[/drzwi|door/,["door","drzwi"]],[/magazyn|store|stor/,["store","magazyn"]],
+    [/sufit|ceiling|deckhead/,["ceiling","sufit","deckhead"]],[/panel/,["panel"]],[/scian|wall/,["wall","scian"]],[/izolac|insul/,["insulation","izolac"]],[/a60|a 60|a-60/,["a60"]],[/b15|b 15|b-15/,["b15"]],[/pin|spaw|weld/,["pin"]],[/demont|zdejm|rozbier|zrywa|usuw|removal|dismantl/,["dismantl","removal","demont","zdejm"]],[/montaz|montow|instal|zaklada|zakladal|install/,["install","montaz"]],[/profil|konstrukc|katownik|grid|angle/,["grid","profil","angle","katownik","konstrukc"]],[/podlog|wykladzin|vinyl|floor/,["floor","vinyl","podlog"]],[/listw|trim/,["trim","listw"]],[/mebl|furnit/,["furniture","mebl"]],[/szafk|locker/,["locker","szafk"]],[/agd|applian|pralk|lodowk/,["applian","agd"]],[/foli|gislaved/,["gislaved","foli"]],[/blach|steel/,["steel","blach"]],[/szlif|grind|przygotow|surface/,["surface","grind","przygotow"]],[/poprawk|inspekc|fixing/,["fixing","poprawk","inspekc"]],[/mokr|wet unit|lazien/,["wet unit"]],[/transport|sprzata|logisty|cleaning/,["transport","cleaning"]]];
+  function dictPeople(t){ var out=[], list=crew().concat([]); Object.keys(GROUPS).forEach(function(g){ if(g!==grp.value) GROUPS[g].forEach(function(p){ list.push(p); }); });
+    if(/\b(wszyscy|caly team|cala ekipa|cala grupa)\b/.test(t)) return crew().map(function(p){ return p.n; });
+    var words=t.split(/[^a-z0-9]+/).filter(function(w){ return w.length>=3; });
+    list.forEach(function(p,ix){ var parts=nrm(p.n).split(" "), sur=parts[0], fir=parts[1]||""; var stem=sur.slice(0,Math.max(4,sur.length-2));
+      var hit=words.some(function(w){ return w.indexOf(stem)===0 || (sur.length>=4 && w===sur); }); if(!hit) return;
+      var same=list.filter(function(q){ return nrm(q.n).split(" ")[0]===sur; });
+      if(same.length>1 && fir && !words.some(function(w){ return w.indexOf(fir.slice(0,Math.max(3,fir.length-2)))===0; }) && words.some(function(w){ return same.some(function(q){ var f=(nrm(q.n).split(" ")[1]||""); return f && w.indexOf(f.slice(0,Math.max(3,f.length-2)))===0; }); })) return;
+      if(ix>=crew().length && out.length && !words.some(function(w){ return fir && w.indexOf(fir.slice(0,3))===0; }) && same.length>1) return;
+      if(out.indexOf(p.n)<0) out.push(p.n); });
+    return out; }
+  function dictMatch(){ var raw=$("dictTxt").value, t=" "+nrm(raw)+" ", box=$("dictOut"); box.innerHTML=""; if(raw.trim().length<4){ box.textContent="Powiedz albo wpisz, co robiliście."; return; }
+    var deck=""; DECKW.forEach(function(d){ if(!deck && d[1].test(t)) deck=d[0]; });
+    var hrs=dictHours(t), ppl=dictPeople(t), con=CONC.filter(function(c){ return c[0].test(t); });
+    var sc=TASKS.filter(function(x){ return !NO_PICK[String(x.id).toUpperCase()] && !/^DONE$/.test(x.id) && x.id!=="T-TRV"; }).map(function(x){ var hay=nrm([x.name,x.pl,x.loc,x.act].join(" ")), s=0;
+      con.forEach(function(c){ if(c[1].some(function(k){ return hay.indexOf(k)>=0; })) s+=2; });
+      if(deck){ if(x.deck===deck) s+=3; else if(x.deck && x.deck!=="All Areas") s-=3; }
+      if(/drzwi|door/.test(t) && !/klatk|schod|stair/.test(t) && isDoorTask(x)) s+=2;
+      if(x.status==="Done") s-=2; if(x.status==="In progress") s+=0.5; return {t:x,s:s}; }).filter(function(o){ return o.s>=2; }).sort(function(a,b){ return b.s-a.s; }).slice(0,3);
+    box.appendChild(el("div",{"class":"muted",style:"font-size:13px"},"Osoby: "+(ppl.length?ppl.join(", "):"— (zaznacz niżej)")+" · godziny: "+(hrs?fmtH(hrs):"—")+(deck?" · "+deck:"")));
+    if(!sc.length){ box.appendChild(el("div",{style:"margin-top:4px"},"Nie znalazłem pasującego zadania – dopowiedz gdzie i co (np. „sufit kabiny Upper deck”) albo wybierz z listy.")); }
+    sc.forEach(function(o,i){ var b=el("button",{type:"button","class":"btn"+(i?" ghost":""),style:"margin-top:6px;text-align:left"},(i?"":"✓ ")+o.t.id+" · "+(o.t.pl||o.t.name)+(o.t.deck?" ("+o.t.deck+")":"")+(o.t.status==="Done"?" ⚠ zakończone":""));
+      b.addEventListener("click",function(){ setTask(o.t.id); if(ppl.length){ selected=ppl.slice(); renderPeople(); } if(hrs){ $("hours").value=hrs; markQuick(); } box.innerHTML=""; $("dictTxt").value=""; toast("Uzupełniono – sprawdź ludzi i godziny, potem „Dodaj wpis”"); var f=$("people"); if(f) f.scrollIntoView({behavior:"smooth",block:"center"}); });
+      box.appendChild(b); });
+  }
+  $("dictGo").addEventListener("click",dictMatch);
+  $("dictMic").addEventListener("click",function(){ var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(!SR || navigator.onLine===false){ toast("Mikrofon w aplikacji wymaga internetu – użyj 🎤 na klawiaturze telefonu i kliknij „Dopasuj zadanie”."); $("dictTxt").focus(); return; }
+    var r=new SR(); r.lang="pl-PL"; r.interimResults=false; r.maxAlternatives=1; var b=$("dictMic"); b.textContent="🎙 Słucham…"; b.disabled=true;
+    r.onresult=function(ev){ var txt=ev.results[0][0].transcript; $("dictTxt").value=($("dictTxt").value?$("dictTxt").value+" ":"")+txt; dictMatch(); };
+    r.onerror=function(ev){ toast(ev.error==="not-allowed"?"Zezwól aplikacji na mikrofon":"Nie usłyszałem – spróbuj jeszcze raz albo użyj mikrofonu z klawiatury"); };
+    r.onend=function(){ b.textContent="🎤 Mów"; b.disabled=false; };
+    try{ r.start(); }catch(e){ r.onend(); }
+  });
   PH.open().then(function(){ renderPeople(); renderEntries(); markQuick(); applySession(); checkSession(); });
 })();
 </script>
