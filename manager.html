@@ -167,6 +167,7 @@
   <button data-t="gal" type="button">Zdjęcia progress</button>
   <button data-t="hr" type="button">Kadry</button>
   <button data-t="map" type="button">Mapa</button>
+  <button data-t="rot" type="button">Rotacja / podróże</button>
   <button data-t="backup" type="button">Ustawienia / kopia</button>
 </nav>
 <main>
@@ -428,6 +429,29 @@
   </div></div>
 </div>
 
+<div class="tab" id="tab-rot">
+  <section class="card"><h2>Harmonogram rotacji</h2>
+    <div class="muted" style="margin-bottom:8px">Podaj dzień, od którego pracuje rotacja A, i długość zmiany – panel i powiadomienia same będą wiedziały, która rotacja jest na platformie.</div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label style="margin:0">Rotacja A pracuje od<input type="date" id="rsAnchor" style="width:auto"></label><label style="margin:0">Długość zmiany (dni)<input type="number" id="rsLen" min="1" max="60" value="14" style="width:90px"></label><button class="btn p" id="rsSave" type="button" style="width:auto">Zapisz</button><span class="muted" id="rsInfo"></span></div>
+    <table id="rsTbl" style="margin-top:10px"></table>
+  </section>
+  <section class="card"><h2>Przyjazdy i zjazdy</h2>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+      <label style="margin:0;flex:1 1 200px">Osoba<input id="trName" list="trPeople" placeholder="nazwisko imię"><datalist id="trPeople"></datalist></label>
+      <label style="margin:0">Typ<select id="trType" style="width:auto"><option value="arr">Przyjazd</option><option value="dep">Zjazd</option></select></label>
+      <label style="margin:0">Data<input type="date" id="trDate" style="width:auto"></label>
+      <label style="margin:0;flex:1 1 160px">Lot / uwagi<input id="trInfo" placeholder="np. SK4013 08:10 GDN–SVG"></label>
+      <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="trNew" style="width:auto"> nowa osoba</label>
+      <button class="btn p" id="trAdd" type="button" style="width:auto">Dodaj</button>
+    </div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><button class="btn g" id="trAuto" type="button" style="width:auto">➕ Dodaj całą zmianę rotacji (najbliższa data zmiany)</button><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="trAll" style="width:auto"> pokaż też minione</label><span class="muted" id="trMsg"></span></div>
+    <table id="trTbl" style="margin-top:10px"></table>
+  </section>
+  <section class="card"><h2>Nowe osoby – S1 i ubezpieczenie w Norwegii</h2>
+    <div class="muted" style="margin-bottom:8px">Przyjazdy oznaczone jako „nowa osoba”. Zaznacz, gdy S1 i ubezpieczenie są zgłoszone – przypomnienie push (8:00) przychodzi, dopóki czegoś brakuje.</div>
+    <div id="trNewBox"></div>
+  </section>
+</div>
 <div class="tab" id="tab-backup">
   <section class="card" id="mUpCard">
     <h2>Rysunki do mapy <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">tylko administrator · pliki sheet_*.png</span></h2>
@@ -755,7 +779,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     renderPhotos(); renderDayExtras(reps);
     try{ renderNormWarn(); }catch(e){ console.error(e); }
     try{ renderAlerts(); }catch(e){ console.error(e); }
-    if(curTab==="hist") renderHist(); if(curTab==="tasks") renderTasks(); if(curTab==="week"){ renderWeekView(); try{ renderEta(); }catch(e){ console.log(e); } } if(curTab==="doors") renderDoors(); if(curTab==="gal") renderGal(); if(curTab==="hr") renderHr(); if(curTab==="map") renderMap();
+    if(curTab==="rot"){ try{ renderRot(); }catch(e){ console.error(e); } } if(curTab==="hist") renderHist(); if(curTab==="tasks") renderTasks(); if(curTab==="week"){ renderWeekView(); try{ renderEta(); }catch(e){ console.log(e); } } if(curTab==="doors") renderDoors(); if(curTab==="gal") renderGal(); if(curTab==="hr") renderHr(); if(curTab==="map") renderMap();
   }
   function renderDayExtras(reps){
     var mt=$("matTbl"); mt.innerHTML=""; var h=el("tr"); h.appendChild(el("th",null,"Materiały do zamówienia")); h.appendChild(el("th",null,"Team")); mt.appendChild(h);
@@ -1059,6 +1083,12 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
       if((x.task==="T-LEA"||x.task==="T-SUP") && !/toolbox/i.test(x.act||"") && r.group!=="Management" && !/^Team Leader/i.test(pos[x.emp]||"") && lea.indexOf(x.emp)<0) lea.push(x.emp+" ("+x.task+")"); }); });
     out.push(badT.length? [0,"Nieznane zadania / bez projektu: "+badT.join(", ")] : [1,"Zadania i projekty: OK"]);
     out.push(lea.length? [0,"T-LEA/T-SUP u osoby, która nie jest TL: "+lea.join(", ")] : [1,"T-LEA/T-SUP: tylko Team Leaderzy"]);
+    var dd={}; (DOORS.doors||[]).forEach(function(d){ dd[d.t]=d.d; }); var dw=[], dn=[];
+    reps.forEach(function(r){ r.rows.forEach(function(x){ var t=task(x.task); if(!t || /toolbox/i.test(x.act||"")) return;
+      var m=String(x.det||"").match(/Doors removed:\s*([^–]+)/); if(m) m[1].split(",").map(function(z){ return z.trim(); }).forEach(function(tg){ if(dd[tg] && dd[tg]!==t.deck && dw.indexOf(x.emp.split(" ")[0]+" "+tg)<0) dw.push(x.emp.split(" ")[0]+": "+tg+" ("+dd[tg]+") na "+x.task+" ("+t.deck+")"); });
+      if(t.status==="Done" && x.task!=="T-TRV" && dn.indexOf(x.task)<0) dn.push(x.task); }); });
+    if(dw.length) out.push([0,"Drzwi z innego decku niż zadanie: "+dw.join("; ")]);
+    if(dn.length) out.push([0,"Godziny na zadaniach zakończonych (Done): "+dn.join(", ")+" – poprawki po inspekcji czy wznowić zadanie?"]);
     var mg=reps.filter(function(r){ return r.group==="Management"; });
     if(!isAdmin()){} else if(!mg.length && D<MGMT_FROM) out.push([1,"Management: do 17.12 wpisywany ręcznie w Excelu (tu nie dodajemy, żeby nie zdublować)"]); else
     out.push(mg.length? [1,"Management: dodany ("+mg.map(function(r){ return r.rows.map(function(x){ return x.emp.split(" ")[0]+" "+fmtH(x.h)+" h"; }).join(", "); }).join("; ")+")"] : [0,"Management: brak – dodaj poniżej"]);
@@ -1412,7 +1442,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
   Array.prototype.forEach.call($("tabs").children,function(b){ b.addEventListener("click",function(){
     curTab=b.getAttribute("data-t");
     Array.prototype.forEach.call($("tabs").children,function(x){ x.classList.toggle("on",x===b); });
-    ["day","hist","tasks","week","doors","gal","hr","map","backup"].forEach(function(t){ $("tab-"+t).classList.toggle("on",t===curTab); });
+    ["day","hist","tasks","week","doors","gal","hr","map","rot","backup"].forEach(function(t){ $("tab-"+t).classList.toggle("on",t===curTab); });
     render(); window.scrollTo(0,0);
   }); });
   // ---------- galeria zdjęć progress ----------
@@ -2793,6 +2823,54 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     apiCall({action:"pushSend",target:$("pushTarget").value,title:$("pushTitle").value.trim()||"Norway Project",body:body}).then(function(j){ b.disabled=false; $("pushSendInfo").textContent="✓ Wysłano na "+j.sent+" z "+j.devices+" urządzeń"+(j.rot?" (rotacja "+j.rot+")":""); $("pushBody").value=""; })
       .catch(function(e){ b.disabled=false; $("pushSendInfo").textContent="✗ "+(e.message||e); }); });
   setTimeout(function(){ try{ pushPanel(); if(st.api && pushIsOn()) pushEnable(apiCall,pushInfoMgr(),true).catch(function(){}); }catch(e){} },3000);
+
+  // ---------- rotacja i podróże ----------
+  var TRV=null, trLoading=false, trAutoArm=0;
+  function isoAdd(d,n){ var t=new Date(Date.UTC(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10))+n*86400000); return t.toISOString().slice(0,10); }
+  function rotOf(d){ var s=TRV&&TRV.schedule; if(!s||!/^\d{4}-\d{2}-\d{2}$/.test(s.anchor||"")) return ""; var len=+s.len||14;
+    var k=Math.floor(Math.round((Date.UTC(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10))-Date.UTC(+s.anchor.slice(0,4),+s.anchor.slice(5,7)-1,+s.anchor.slice(8,10)))/86400000)/len); return ((k%2)+2)%2===0?"A":"B"; }
+  function nextSwap(from){ var r=rotOf(from); if(!r) return ""; for(var i=1;i<=62;i++){ var d=isoAdd(from,i); if(rotOf(d)!==r) return d; } return ""; }
+  function peopleRot(){ var G=rosterAt(DATA.groups,rosterToday()), out={}; Object.keys(G).forEach(function(g){ G[g].forEach(function(p){ var r=g==="Management"?(MGMT_ROT[p.n]||""):(g.match(/ ([AB])$/)||[])[1]||""; out[p.n]=r; }); }); return out; }
+  function trLoad(){ if(!st.api){ $("rsInfo").textContent="Zaloguj się do serwera"; return; } trLoading=true;
+    apiCall({action:"travelList"}).then(function(j){ TRV=j; trLoading=false; if(curTab==="rot") renderRot(); }).catch(function(e){ trLoading=false; $("rsInfo").textContent="✗ "+(e.message||e); }); }
+  function trSave(items,msg){ return apiCall({action:"travelSave",items:items}).then(function(){ if(msg) toast(msg); trLoad(); }).catch(function(e){ toast("✗ "+(e.message||e)); }); }
+  function renderRot(){
+    if(!TRV){ if(!trLoading) trLoad(); $("rsInfo").textContent="Wczytuję…"; return; }
+    var today=rosterToday(), sch=TRV.schedule||{}, PR=peopleRot();
+    if(document.activeElement!==$("rsAnchor")) $("rsAnchor").value=sch.anchor||""; if(document.activeElement!==$("rsLen")) $("rsLen").value=sch.len||14;
+    var dl=$("trPeople"); if(!dl.children.length) Object.keys(PR).sort().forEach(function(n){ dl.appendChild(el("option",{value:n})); });
+    var tb=$("rsTbl"); tb.innerHTML="";
+    if(!rotOf(today)){ $("rsInfo").textContent="Ustaw harmonogram, żeby widzieć daty zmian."; }
+    else { var cnt={A:0,B:0}; Object.keys(PR).forEach(function(n){ if(cnt[PR[n]]!=null) cnt[PR[n]]++; });
+      $("rsInfo").textContent="Dziś pracuje rotacja "+rotOf(today)+" · następna zmiana: "+dmy(nextSwap(today));
+      tb.innerHTML="<tr><th>Od</th><th>Do</th><th>Pracuje</th><th>Osób</th></tr>"; var d=today; while(rotOf(isoAdd(d,-1))===rotOf(today)) d=isoAdd(d,-1);
+      for(var i=0;i<6;i++){ var e=isoAdd(nextSwap(d),-1); var r=rotOf(d); var tr=el("tr"); [dmy(d),dmy(e),"Rotacja "+r,String(cnt[r])].forEach(function(x){ tr.appendChild(el("td",null,x)); }); if(d<=today&&today<=e) tr.style.fontWeight="700"; tb.appendChild(tr); d=isoAdd(e,1); } }
+    var items=(TRV.items||[]).slice().sort(function(a,b){ return a.date<b.date?-1:a.date>b.date?1:(a.type<b.type?1:-1); });
+    var show=items.filter(function(t){ return $("trAll").checked || t.date>=isoAdd(today,-1); });
+    var tt=$("trTbl"); tt.innerHTML=""; if(!show.length){ tt.innerHTML='<tr><td class="muted">Brak zaplanowanych podróży.</td></tr>'; }
+    else { tt.innerHTML="<tr><th>Data</th><th>Typ</th><th>Osoba</th><th>Rot.</th><th>Lot / uwagi</th><th>Nowa</th><th>S1</th><th>Ubezp. NO</th><th></th></tr>";
+      show.forEach(function(t){ var tr=el("tr");
+        var di=el("input",{type:"date",style:"width:auto;padding:3px 6px"}); di.value=t.date; di.addEventListener("change",function(){ if(di.value){ t.date=di.value; trSave([t],"Zapisano"); } }); var td=el("td"); td.appendChild(di); tr.appendChild(td);
+        tr.appendChild(el("td",null,t.type==="arr"?"🛬 przyjazd":"🛫 zjazd")); tr.appendChild(el("td",null,t.name)); tr.appendChild(el("td",null,t.rot||PR[t.name]||""));
+        var ii=el("input",{style:"padding:3px 6px;min-width:140px"}); ii.value=t.info||""; ii.addEventListener("change",function(){ t.info=ii.value.trim(); trSave([t],"Zapisano"); }); td=el("td"); td.appendChild(ii); tr.appendChild(td);
+        ["isNew","s1","ins"].forEach(function(k){ var c=el("input",{type:"checkbox",style:"width:auto"}); c.checked=!!t[k]; if(k!=="isNew" && !t.isNew) c.disabled=true; c.addEventListener("change",function(){ t[k]=c.checked; trSave([t]); }); var x=el("td",{style:"text-align:center"}); x.appendChild(c); tr.appendChild(x); });
+        var del=el("button",{type:"button","class":"btn ghost",style:"width:auto;margin:0;padding:3px 8px"},"✕"); del.addEventListener("click",function(){ if(del.textContent==="✕"){ del.textContent="usuń?"; setTimeout(function(){ del.textContent="✕"; },3000); return; } apiCall({action:"travelDelete",id:t.id}).then(function(){ toast("Usunięto"); trLoad(); }).catch(function(e){ toast("✗ "+(e.message||e)); }); });
+        td=el("td"); td.appendChild(del); tr.appendChild(td);
+        if(t.date===today) tr.style.background="#eef6ff"; tt.appendChild(tr); }); }
+    var nb=$("trNewBox"); nb.innerHTML=""; var nw=items.filter(function(t){ return t.isNew && t.type==="arr" && t.date>=isoAdd(today,-14); });
+    if(!nw.length) nb.appendChild(el("div",{"class":"muted"},"Brak nowych osób w planie przyjazdów."));
+    nw.forEach(function(t){ var ok=t.s1&&t.ins; nb.appendChild(el("div",{style:"margin:3px 0;color:"+(ok?"#1f9d55":"#c0392b")},(ok?"✓ ":"✗ ")+t.name+" – przyjazd "+dmy(t.date)+" · S1: "+(t.s1?"tak":"BRAK")+" · ubezpieczenie NO: "+(t.ins?"tak":"BRAK"))); });
+  }
+  $("rsSave").addEventListener("click",function(){ apiCall({action:"rotSet",anchor:$("rsAnchor").value,len:+$("rsLen").value||14}).then(function(){ toast("Zapisano harmonogram"); trLoad(); }).catch(function(e){ toast("✗ "+(e.message||e)); }); });
+  $("trAll").addEventListener("change",function(){ renderRot(); });
+  $("trAdd").addEventListener("click",function(){ var n=$("trName").value.trim(), d=$("trDate").value; if(!n||!d){ toast("Podaj osobę i datę"); return; }
+    var PR=peopleRot(); trSave([{name:n,type:$("trType").value,date:d,rot:PR[n]||"",info:$("trInfo").value.trim(),isNew:$("trNew").checked}],"Dodano").then(function(){ $("trName").value=""; $("trInfo").value=""; $("trNew").checked=false; }); });
+  $("trAuto").addEventListener("click",function(){ if(!TRV) return; var today=rosterToday(), S=nextSwap(today); if(!S){ toast("Najpierw ustaw harmonogram rotacji"); return; }
+    var outR=rotOf(isoAdd(S,-1)), inR=rotOf(S), PR=peopleRot(), have={}; (TRV.items||[]).forEach(function(t){ have[t.name+"|"+t.type+"|"+t.date]=1; });
+    var add=[]; Object.keys(PR).forEach(function(n){ var r=PR[n]; if(r===outR && !have[n+"|dep|"+S]) add.push({name:n,type:"dep",date:S,rot:r}); if(r===inR && !have[n+"|arr|"+S]) add.push({name:n,type:"arr",date:S,rot:r}); });
+    if(!add.length){ $("trMsg").textContent="Wszyscy na "+dmy(S)+" już są na liście."; return; }
+    if(Date.now()-trAutoArm>5000){ trAutoArm=Date.now(); $("trMsg").textContent="Dodać "+add.length+" wpisów na "+dmy(S)+" (zjazd "+outR+", przyjazd "+inR+")? Kliknij jeszcze raz."; return; }
+    trAutoArm=0; $("trMsg").textContent="Dodaję…"; trSave(add,"Dodano "+add.length+" wpisów").then(function(){ $("trMsg").textContent="Daty możesz poprawić w tabeli (np. przyjazd dzień wcześniej)."; }); });
   if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")) navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).catch(function(){});
   fillCfg();
   dbOpen().then(function(){ render(); sync(true); });
