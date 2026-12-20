@@ -1690,14 +1690,16 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     CAB_DECKS.forEach(function(d){ (TASKS||[]).forEach(function(t){ if(t.status==="Done" && t.deck===d[0] && /^cabins?$/i.test(String(t.loc||"")) && t.unit){ R[d[0]][t.id]=R[d[0]][t.id]||{n:0,done:0,wip:0,issue:0,ps:0,t:t}; } });
       Object.keys(R[d[0]]).forEach(function(id){ var o=R[d[0]][id]; if(o.t.status==="Done"){ o.done=CAB_N[d[0]]; o.wip=0; o.issue=0; } }); });
     CAB_DECKS.forEach(function(d){ var N=CAB_N[d[0]], ids=Object.keys(R[d[0]]), x=d[3]*W, y=0.0575*H;
-      var fin=ids.filter(function(id){ return /^kab/i.test(String(R[d[0]][id].t.unit||"")); })[0];
+      var kabs=ids.filter(function(id){ return /^kab/i.test(String(R[d[0]][id].t.unit||"")); }), fin=kabs.filter(function(id){ return /ceiling panels/i.test(String(R[d[0]][id].t.act||"")) && !/wet unit/i.test(String(R[d[0]][id].t.name||"")); })[0]||kabs[0];
       var F=fin&&R[d[0]][fin], extra=F? [F.wip?"w trakcie "+F.wip:"", F.issue?"problem "+F.issue:""].filter(Boolean).join(", ") : "";
       var head= F? "Kabiny gotowe: "+F.done+"/"+N+" · "+Math.min(100,Math.round(F.done/N*100))+"%"+(extra?" ("+extra+")":"") : (ids.length? "Kabiny" : "Kabiny: brak zaznaczeń");
-      var sub=ids.filter(function(id){ return id!==fin; }).map(function(id){ var o=R[d[0]][id]; return cabShort(o.t).split(" ").slice(0,2).join(" ")+" "+o.done+"/"+N+" ("+Math.min(100,Math.round(o.done/N*100))+"%)"; }).join(" · ");
-      var lines=[{t:head,b:1,c:"#0f2a44"}]; if(sub) lines.push({t:sub,c:"#1f5f99"});
-      var wbox=Math.max.apply(null,lines.map(function(l){ return l.t.length; }))*fs*0.55+14, hbox=lines.length*(fs+3)+6;
-      out+='<g pointer-events="none"><rect x="'+(x-wbox/2)+'" y="'+(y-fs-1)+'" width="'+wbox+'" height="'+hbox+'" rx="5" fill="#fff" fill-opacity=".94" stroke="#0f2a44" stroke-opacity=".3"/>';
-      lines.forEach(function(l,i){ out+='<text x="'+x+'" y="'+(y+i*(fs+3))+'" text-anchor="middle" font-size="'+fs+'" font-weight="'+(l.b?700:500)+'" fill="'+l.c+'" font-family="system-ui,Segoe UI,Arial">'+esc(l.t)+'</text>'; });
+      var items=ids.filter(function(id){ return id!==fin; }).map(function(id){ var o=R[d[0]][id], nm=cabShort(o.t).replace(/montaż\s+/ig,"").replace(/paneli sufitowych/i,"panele sufitowe").replace(/ B15 – /," ").replace(/\s+/g," ").trim(); if(nm.length>26) nm=nm.slice(0,25)+"…"; return o.done>=N? "✓ "+nm : nm+" "+o.done+"/"+N; });
+      var colW=(d[2]-d[1])*W*0.94, fs2=11, maxCh=Math.max(18,Math.floor(colW/(fs2*0.56))), hd=head.length*fs*0.56>colW? head.replace(/ · \d+%/,""):head;
+      var lines=[{t:hd,b:1,c:"#0f2a44",f:fs}], cur="";
+      items.forEach(function(it){ var nx=cur? cur+" · "+it : it; if(nx.length>maxCh && cur){ lines.push({t:cur,c:"#1f5f99",f:fs2}); cur=it; } else cur=nx; }); if(cur) lines.push({t:cur,c:"#1f5f99",f:fs2});
+      var wbox=Math.min(colW, Math.max.apply(null,lines.map(function(l){ return l.t.length*l.f*0.56; }))+14), hbox=lines.reduce(function(a,l){ return a+l.f+4; },0)+6;
+      out+='<g pointer-events="none"><rect x="'+(x-wbox/2)+'" y="'+(y-fs-1)+'" width="'+wbox+'" height="'+hbox+'" rx="5" fill="#fff" fill-opacity=".95" stroke="#0f2a44" stroke-opacity=".3"/>';
+      var yy=y; lines.forEach(function(l,i){ if(i) yy+=l.f+4; out+='<text x="'+x+'" y="'+yy+'" text-anchor="middle" font-size="'+l.f+'" font-weight="'+(l.b?700:500)+'" fill="'+l.c+'" font-family="system-ui,Segoe UI,Arial"'+(l.t.length*l.f*0.56>wbox-10? ' textLength="'+(wbox-10)+'" lengthAdjust="spacingAndGlyphs"':'')+'>'+esc(l.t)+'</text>'; });
       out+='</g>'; });
     return out; }
   function drawMap(){
