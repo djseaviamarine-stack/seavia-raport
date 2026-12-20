@@ -1194,7 +1194,7 @@
     });
     var SN={}; shortNow().forEach(function(n){ if(state.short[n]) SN[n]=SHORT_EN[state.short[n]]||state.short[n]; });
     var shortTxt=function(n){ return SN[n]||""; };
-    var note=function(e){ return clean([e.notes, (e.photos&&e.photos.length? "Zdjęcia: "+e.photos.length : "")].filter(Boolean).join(" ")); };
+    var note=function(e){ var tx=taskById(e.task), xj=tx&&(/^0+$/.test(String(tx.proj||""))||/EXTRA JOB/i.test(String(tx.name||"")))&&!/EXTRA JOB/i.test(e.notes||""); return clean([xj?"EXTRA JOB":"", e.notes, (e.photos&&e.photos.length? "Zdjęcia: "+e.photos.length : "")].filter(Boolean).join(" ")); };
     // toolbox: 0,5 h odejmowane od najdłuższego wpisu w zadaniu z największą liczbą godzin danej osoby
     var tt = tbd.checked ? toolboxTasks() : {}, cut={}, A=autoTL();
     Object.keys(tt).forEach(function(n){
