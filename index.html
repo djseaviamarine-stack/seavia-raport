@@ -516,8 +516,8 @@
   function doorDeckTask(deck){ var t=TASKS.filter(function(x){ return isDoorTask(x) && x.deck===deck; })[0]; return t?t.id:""; }
   function pickDoors(deck,tags){ var id=doorDeckTask(deck); if(!id){ toast("Brak zadania drzwi dla "+deck); return; }
     if(!isDoorTask(taskById(curTaskId())) || (taskById(curTaskId())||{}).deck!==deck){ formDoors=[]; setTask(id); }
-    tags.forEach(function(t){ if(formDoors.indexOf(t)<0) formDoors.push(t); }); $("qty").value=formDoors.length||""; renderTaskInfo();
-    var f=$("form"); if(f) f.scrollIntoView({behavior:"smooth",block:"start"}); toast("Drzwi: "+formDoors.join(", ")+" – teraz dobierz ludzi i godziny"); }
+    $("qty").value=formDoors.length||""; renderTaskInfo();
+    var f=$("form"); if(f) f.scrollIntoView({behavior:"smooth",block:"start"}); toast("Zaznacz drzwi, które dziś NAPRAWDĘ zdjęliście (chipy / mapa)"); }
   function renderDoorToday(){ var box=$("doorToday"), today=todayStr(), other={}; state.entries.forEach(function(e){ (e.doors||[]).forEach(function(x){ other[x]=1; }); });
     var L=DOORS.doors.filter(function(d){ return d.p && d.p<=today && !d.y && !d.x && d.s!=="R" && !(DOOR_DONE||{})[d.t] && !other[d.t]; });
     if(!L.length){ box.style.display="none"; return; } box.innerHTML=""; box.style.display="block";
@@ -525,8 +525,8 @@
     var by={}; L.forEach(function(d){ (by[d.d]=by[d.d]||[]).push(d); });
     Object.keys(by).forEach(function(dk){ var r=el("div",{style:"display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap"});
       r.appendChild(el("span",null,dk+": "+by[dk].map(function(d){ return d.t+(d.p<today?" ⚠":""); }).join(", ")));
-      var b=el("button",{type:"button","class":"btn ghost",style:"width:auto;margin:0;padding:6px 10px"},"Dodaj do wpisu"); b.addEventListener("click",function(){ pickDoors(dk,by[dk].map(function(d){ return d.t; })); }); r.appendChild(b); box.appendChild(r); });
-    box.appendChild(el("div",{"class":"muted",style:"font-size:12px;margin-top:4px"},"Dodaj tylko te, które dziś naprawdę zdjęliście – resztę odznaczysz w zadaniu."));
+      var b=el("button",{type:"button","class":"btn ghost",style:"width:auto;margin:0;padding:6px 10px"},"Otwórz zadanie drzwi"); b.addEventListener("click",function(){ pickDoors(dk,by[dk].map(function(d){ return d.t; })); }); r.appendChild(b); box.appendChild(r); });
+    box.appendChild(el("div",{"class":"muted",style:"font-size:12px;margin-top:4px"},"To tylko plan klienta – w zadaniu zaznacz drzwi, które dziś naprawdę zdjęliście (sprawdź deck!)."));
   }
   function loadDoors(){ if(!SESSION||!API||navigator.onLine===false) { renderDoorToday(); return; }
     fetch(API.u,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action:"doorList",auth:{login:SESSION.login,pin:SESSION.pin}}),redirect:"follow"})
@@ -1087,7 +1087,7 @@
   }
   // ---------- nieobecni ----------
   state.absent = state.absent || {};
-  var ABS_REASONS=["Choroba (SICK)","Wolne / urlop","Podróż / zjazd","Inne"];
+  var OTHER_TL="Pracuje dziś u innego TL"; var ABS_REASONS=[OTHER_TL,"Choroba (SICK)","Wolne / urlop","Podróż / zjazd","Inne"];
   var ABS_EN={"Choroba (SICK)":"SICK","Choroba":"SICK","Wolne / urlop":"DAY OFF / LEAVE","Podróż / zjazd":"TRAVEL","Podróż":"TRAVEL","Inne":"ABSENT – OTHER"};
   var SHORT_REASONS=["Przyjazd / zjazd (dzień rotacji)","Lekarz / źle się poczuł","Wcześniej skończył – brak pracy","Inne"];
   var SHORT_EN={"Przyjazd / zjazd (dzień rotacji)":"Short day: rotation arrival/departure","Lekarz / źle się poczuł":"Short day: doctor / sick during day","Wcześniej skończył – brak pracy":"Short day: finished early – no work","Inne":"Short day: other"};
@@ -1199,7 +1199,7 @@
       if(e.mat) lines.push("#MAT;"+e.task+";"+clean(e.mat));
       if(e.stopH>0) lines.push("#STOP;"+e.task+";"+e.stopH+";"+e.people.length+";"+clean(e.stopR)+";"+clean(e.stopD||""));
     });
-    absentNow().forEach(function(n){ lines.push([date,n,"T-ABS",0,"",clean(ABS_EN[state.absent[n]]||state.absent[n]),clean("ABSENT: "+state.absent[n]),"",""].join(";")); lines.push("#ABS;"+n+";"+state.absent[n]); });
+    absentNow().forEach(function(n){ var a=state.absent[n]; if(a!==OTHER_TL) lines.push([date,n,"T-ABS",0,"",clean(ABS_EN[a]||a),clean("ABSENT: "+(ABS_EN[a]||a)),"",""].join(";")); lines.push("#ABS;"+n+";"+a); });
     state.entries.forEach(function(e){ if(e.task==="REQ") lines.push("#REQ;"+clean(e.req||e.details||"")+";"+e.people.length+";"+e.hours); });
     tlAlerts().forEach(function(a){ lines.push("#ALRT;"+a.task+";"+clean(a.txt)); });
     lines.push("#END");

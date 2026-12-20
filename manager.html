@@ -1037,7 +1037,11 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     var H={}, ABS={}, SH={}, pos={}; Object.keys(G).forEach(function(g){ G[g].forEach(function(p){ pos[p.n]=p.p||""; }); });
     reps.forEach(function(r){ r.rows.forEach(function(x){ H[x.emp]=(H[x.emp]||0)+x.h; if(/short day/i.test(x.notes||"")) SH[x.emp]=1; }); Object.keys(r.abs||{}).forEach(function(n){ ABS[n]=r.abs[n]; }); });
     var people=[]; exp.forEach(function(g){ G[g].forEach(function(p){ if(people.indexOf(p.n)<0) people.push(p.n); }); });
-    var miss=people.filter(function(n){ return !H[n] && !ABS[n]; });
+    var oth=Object.keys(ABS).filter(function(n){ return /innego TL/i.test(ABS[n]) && !H[n]; }); if(oth.length) out.push([0,"Zgłoszeni jako „u innego TL”, ale nikt im nie wpisał godzin: "+oth.join(", ")]);
+    var RP={}; reps.forEach(function(r){ if(r.group==="Management") return; r.rows.forEach(function(x){ if(!/toolbox/i.test(x.act||"")) (RP[x.emp]=RP[x.emp]||{})[r.group||r.who]=1; }); }); var dbl=Object.keys(RP).filter(function(n){ return Object.keys(RP[n]).length>1; });
+    if(dbl.length) out.push([0,"Ta sama osoba w raportach dwóch TL: "+dbl.map(function(n){ return n+" ("+Object.keys(RP[n]).join(" + ")+")"; }).join(", ")]);
+    Object.keys(ABS).forEach(function(n){ if(/innego TL/i.test(ABS[n])) delete ABS[n]; });
+    var miss=people.filter(function(n){ return !H[n] && !ABS[n] && oth.indexOf(n)<0; });
     out.push(miss.length? [0,"Bez godzin i bez powodu nieobecności ("+miss.length+"): "+miss.join(", ")] : [1,"Obecność: każdy z teamów ma godziny albo powód ("+people.length+" os."+(Object.keys(ABS).length?", nieobecni: "+Object.keys(ABS).map(function(n){ return n+" – "+ABS[n]; }).join(", "):"")+")"]);
     var shortL=Object.keys(H).filter(function(n){ return H[n]<F-0.01 && !SH[n] && MGMT_ROT[n]===undefined; }), over=Object.keys(H).filter(function(n){ return H[n]>13; });
     out.push(shortL.length? [0,"Mniej niż "+F+" h bez powodu: "+shortL.map(function(n){ return n+" ("+fmtH(H[n])+" h)"; }).join(", ")] : [1,"Godziny: wszyscy ≥ "+F+" h albo z powodem krótszego dnia"]);
@@ -1090,7 +1094,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     (r.qty||[]).forEach(function(m){ out.push("#QTY;"+m.task+";"+m.q+";"+(m.unit||"")); });
     (r.mat||[]).forEach(function(m){ out.push("#MAT;"+m.task+";"+m.txt); });
     (r.stop||[]).forEach(function(m){ out.push("#STOP;"+m.task+";"+m.h+";"+m.n+";"+m.why+";"+(m.desc||"")); });
-    Object.keys(r.abs||{}).forEach(function(n){ out.push([r.date,n,"T-ABS",0,"",ABS_EN[r.abs[n]]||r.abs[n],"ABSENT: "+r.abs[n],"",""].join(";")); out.push("#ABS;"+n+";"+r.abs[n]); });
+    Object.keys(r.abs||{}).forEach(function(n){ var a=r.abs[n]; if(!/innego TL/i.test(a)) out.push([r.date,n,"T-ABS",0,"",ABS_EN[a]||a,"ABSENT: "+(ABS_EN[a]||a),"",""].join(";")); out.push("#ABS;"+n+";"+a); });
     if(r.rows.some(function(x){ return x.task==="REQ"; })) (r.req||[]).forEach(function(q){ out.push("#REQ;"+q.txt+";"+q.n+";"+q.h); });
     out.push("#END"); return out.join("\n");
   }
