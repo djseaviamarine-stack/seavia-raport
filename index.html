@@ -1689,6 +1689,16 @@
     r.onend=function(){ b.textContent="🎤 Mów"; b.disabled=false; };
     try{ r.start(); }catch(e){ r.onend(); }
   });
+
+  // ---------- lista zadań z serwera (z Excela, wgrywana w panelu) ----------
+  function tasksSync(){ if(!SESSION||!API||navigator.onLine===false) return;
+    tmPost({action:"tasksGet"}).then(function(j){ if(!j||!j.ts||!j.tasks||j.tasks.length<20) return; var sv=null; try{ sv=JSON.parse(localStorage.getItem(LT)); }catch(e){}
+      var cur=Math.max(BUILD_TS,(sv&&sv.savedAt)||0); if(j.ts<=cur) return;
+      try{ localStorage.setItem(LT,JSON.stringify({date:"",tasks:j.tasks,savedAt:j.ts})); }catch(e){ return; }
+      var busy=!!(curTaskId() || ($("dictTxt")&&$("dictTxt").value) || selected.length || editIdx>=0);
+      if(!busy){ toast("Nowa lista zadań – odświeżam…"); setTimeout(function(){ location.reload(); },1200); } else toast("Jest nowa lista zadań – wczyta się po ponownym otwarciu aplikacji.");
+    }).catch(function(){}); }
+  setTimeout(tasksSync,3000); document.addEventListener("visibilitychange",function(){ if(document.visibilityState==="visible") setTimeout(tasksSync,1500); });
   PH.open().then(function(){ renderPeople(); renderEntries(); markQuick(); applySession(); checkSession(); });
 })();
 </script>

@@ -495,6 +495,13 @@
     <div id="uNew" style="margin-top:12px"></div>
     <table id="uTbl" style="margin-top:12px"></table>
   </section>
+  <section class="card" id="tkCard">
+    <h2>Lista zadań w aplikacji <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">z Excela – bez wgrywania plików na GitHub</span></h2>
+    <div class="muted" style="margin-bottom:8px">Pobierz aktualny plik Excela (Norway_Project_Personnel) z SharePointa i wskaż go tutaj. Panel odczyta arkusz Tasks, pokaże zmiany i po kliknięciu „Wyślij” aplikacja TL i panel same pobiorą nową listę (nowe zadania, statusy Done, %).</div>
+    <input type="file" id="tkFile" accept=".xlsx,.xlsm">
+    <div id="tkOut" style="margin-top:8px"></div>
+    <button class="btn p" id="tkSend" type="button" style="width:auto;display:none;margin-top:6px">Wyślij do aplikacji</button> <span class="muted" id="tkInfo"></span>
+  </section>
   <section class="card" id="rosterCard">
     <h2>Zmiany w składach teamów (od daty)</h2>
     <div class="muted" style="margin-bottom:8px">Np. „od 18.01 Bartosiński – Team Leader 1 w Team 1 B”. Aplikacja TL i panel same przestawią listy osób od tej daty. Wybierz „— odchodzi —”, gdy ktoś kończy pracę na projekcie. Arkusz Lists w Excelu zmień osobno.</div>
@@ -2894,6 +2901,34 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
       box.appendChild(d); }); }
   $("issRef").addEventListener("click",function(){ issLoad(true); }); $("issDone").addEventListener("change",issRender);
   setTimeout(function(){ try{ issLoad(true); }catch(e){} },2500); setInterval(function(){ if(curTab==="day" && document.visibilityState==="visible") issLoad(false); },120000);
+
+  // ---------- lista zadań: Excel → serwer → aplikacje ----------
+  var TK_NEW=null;
+  function tkLoadLib(){ return window.XLSX ? Promise.resolve() : new Promise(function(res,rej){ var sc=document.createElement("script"); sc.src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"; sc.onload=res; sc.onerror=function(){ rej(new Error("Nie udało się pobrać czytnika Excela")); }; document.head.appendChild(sc); }); }
+  function tkParse(buf){ var wb=XLSX.read(buf,{type:"array"}), ws=wb.Sheets["Tasks"]; if(!ws) throw new Error("Brak arkusza Tasks");
+    var v=function(c,r){ var x=ws[c+r]; return x==null?"":(x.v==null?"":x.v); }, out=[];
+    for(var r=8;r<=800;r++){ var id=String(v("A",r)).trim(); if(!id || id==="DONE") continue; var j=v("J",r), fac=v("AB",r), plan=v("Z",r);
+      out.push({id:id,name:String(v("B",r)),deck:String(v("E",r)),loc:String(v("F",r)),act:String(v("H",r)),team:String(v("C",r)),status:String(v("I",r)),pct:(j===""||isNaN(+j))?"":String(Math.round(+j*100)),pl:String(v("X",r)),proj:String(v("D",r)),unit:String(v("AA",r)),plan:(plan===""||isNaN(+plan))?"":String(+plan),fac:(fac===""||isNaN(+fac))?"":String(+fac)}); }
+    return out; }
+  $("tkFile").addEventListener("change",function(){ var f=this.files&&this.files[0]; if(!f) return; $("tkOut").textContent="Czytam…"; $("tkSend").style.display="none";
+    tkLoadLib().then(function(){ return f.arrayBuffer(); }).then(function(buf){ var L=tkParse(buf); TK_NEW=L; var old={}; TASKS.forEach(function(t){ old[t.id]=t; });
+      var add=L.filter(function(t){ return !old[t.id]; }), ch=L.filter(function(t){ var o=old[t.id]; return o && (o.status!==t.status || String(o.pct||"")!==t.pct || o.name!==t.name || String(o.plan||"")!==t.plan || String(o.proj||"")!==t.proj); });
+      var nw={}; L.forEach(function(t){ nw[t.id]=1; }); var gone=TASKS.filter(function(t){ return !nw[t.id] && t.id!=="DONE"; });
+      $("tkOut").innerHTML=""; $("tkOut").appendChild(el("div",null,"Zadań w pliku: "+L.length+" · nowe: "+add.length+" · zmienione: "+ch.length+(gone.length?" · nie ma w pliku: "+gone.length:"")));
+      if(add.length) $("tkOut").appendChild(el("div",{"class":"muted",style:"font-size:12px"},"Nowe: "+add.slice(0,15).map(function(t){ return t.id; }).join(", ")+(add.length>15?"…":"")));
+      if(ch.length) $("tkOut").appendChild(el("div",{"class":"muted",style:"font-size:12px"},"Zmienione: "+ch.slice(0,15).map(function(t){ var o=old[t.id]; return t.id+(o.status!==t.status?" ("+o.status+"→"+t.status+")":""); }).join(", ")+(ch.length>15?"…":"")));
+      if(L.length<20){ $("tkOut").appendChild(el("div",{style:"color:#c0392b"},"To nie wygląda na właściwy plik.")); return; }
+      $("tkSend").style.display="inline-block"; })
+    .catch(function(e){ $("tkOut").textContent="✗ "+(e.message||e); }); });
+  $("tkSend").addEventListener("click",function(){ if(!TK_NEW) return; var b=this; b.disabled=true; $("tkInfo").textContent="Wysyłam…";
+    apiCall({action:"tasksSave",tasks:TK_NEW}).then(function(j){ b.disabled=false; b.style.display="none"; $("tkInfo").textContent="✓ Wysłano "+j.count+" zadań – aplikacje pobiorą je przy otwarciu.";
+      try{ localStorage.setItem("seavia-norway-tasks-v1",JSON.stringify({date:"",tasks:TK_NEW,savedAt:j.ts})); }catch(e){} TASKS=TK_NEW; render(); })
+      .catch(function(e){ b.disabled=false; $("tkInfo").textContent="✗ "+(e.message||e); }); });
+  function tasksSyncPanel(){ if(!st.api || navigator.onLine===false) return;
+    apiCall({action:"tasksGet"}).then(function(j){ if(!j||!j.ts||!j.tasks||j.tasks.length<20) return; var sv=null; try{ sv=JSON.parse(localStorage.getItem("seavia-norway-tasks-v1")); }catch(e){}
+      if(j.ts<=Math.max(BUILD_TS,(sv&&sv.savedAt)||0)) return; try{ localStorage.setItem("seavia-norway-tasks-v1",JSON.stringify({date:"",tasks:j.tasks,savedAt:j.ts})); }catch(e){ return; }
+      TASKS=j.tasks; toast("Wczytano nową listę zadań z serwera"); try{ render(); }catch(e){} }).catch(function(){}); }
+  setTimeout(tasksSyncPanel,3500);
   if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")) navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).catch(function(){});
   fillCfg();
   dbOpen().then(function(){ render(); sync(true); });
