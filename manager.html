@@ -168,6 +168,7 @@
   <button data-t="hr" type="button">Kadry</button>
   <button data-t="map" type="button">Mapa</button>
   <button data-t="rot" type="button">Rotacja / podróże</button>
+  <button data-t="ctl" type="button">Kontrola / CSA</button>
   <button data-t="backup" type="button">Ustawienia / kopia</button>
 </nav>
 <main>
@@ -455,6 +456,34 @@
     <div class="muted" style="margin-bottom:8px">Przyjazdy oznaczone jako „nowa osoba”. Zaznacz, gdy S1 i ubezpieczenie są zgłoszone – przypomnienie push (8:00) przychodzi, dopóki czegoś brakuje.</div>
     <div id="trNewBox"></div>
   </section>
+</div>
+<div class="tab" id="tab-ctl">
+  <section class="card"><h2>Raporty poprawione po imporcie do Excela</h2>
+    <div class="muted" style="margin-bottom:8px">Zmiana w panelu po zaimportowaniu raportu <b>nie trafia sama do Excela</b>. Popraw te dni w Daily Logu i odhacz.</div>
+    <div id="xcBox" class="muted">Wczytuję…</div></section>
+  <section class="card"><h2>Spóźnione i brakujące raporty (ostatnie 14 dni)</h2>
+    <div class="muted" style="margin-bottom:8px">Spóźniony = wysłany po północy dnia, którego dotyczy. Nic nie jest wysyłane – tylko lista do wglądu.</div>
+    <div id="xlBox"></div></section>
+  <section class="card"><h2>Powiadomienia w telefonach TL</h2><div id="xpBox" class="muted">Wczytuję…</div></section>
+  <section class="card"><h2>Management – dodawany automatycznie</h2>
+    <div class="muted" style="margin-bottom:8px">Codziennie o 22:00 (czas norweski) serwer sam dodaje management za dziś i wczoraj, jeśli go brakuje – osoby z rotacji teamów, godziny jak większość ekipy. Raport <b>czeka na Twoje zatwierdzenie</b> (do Excela trafia dopiero po zatwierdzeniu).</div>
+    <button class="btn g" id="xmRun" type="button" style="width:auto">Dodaj teraz za dzień wybrany u góry</button> <span class="muted" id="xmInfo"></span></section>
+  <section class="card"><h2>EXTRA JOB – timesheet (PDF)</h2>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+      <label style="margin:0;flex:1 1 260px">Zadanie<select id="xjTask"></select></label>
+      <label style="margin:0">od<input type="date" id="xjFrom" style="width:auto"></label>
+      <label style="margin:0">do<input type="date" id="xjTo" style="width:auto"></label>
+      <label style="margin:0;flex:1 1 300px">Tytuł w PDF<input id="xjTitle"></label>
+      <button class="btn p" id="xjPdf" type="button" style="width:auto">Pobierz PDF</button></div>
+    <div class="muted" style="font-size:12px;margin:6px 0">Zadania z projektem 0000 albo „EXTRA JOB” w nazwie. Godziny łącznie z toolboxem (np. 11,5 + 0,5 = 12 h). W PDF tylko osoby i godziny.</div>
+    <div id="xjBox" style="overflow-x:auto"></div></section>
+  <section class="card"><h2>Podsumowanie tygodnia dla CSA (PDF)</h2>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+      <label class="row" style="gap:6px;margin:0">Tydzień z dniem <input type="date" id="xwDay" style="width:auto"></label>
+      <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="xwMg" style="width:auto"> z managementem</label>
+      <button class="btn p" id="xwPdf" type="button" style="width:auto">Pobierz PDF</button><span class="muted" id="xwRange"></span></div>
+    <div class="muted" style="font-size:12px;margin:6px 0">Po angielsku: godziny per projekt dzień po dniu, ludzie na dzień, postęp zadań w tygodniu, extra joby. Tylko plik do pobrania – nic nie jest wysyłane.</div>
+    <div id="xwBox" style="overflow-x:auto"></div></section>
 </div>
 <div class="tab" id="tab-backup">
   <section class="card" id="mUpCard">
@@ -790,7 +819,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     renderPhotos(); renderDayExtras(reps);
     try{ renderNormWarn(); }catch(e){ console.error(e); }
     try{ renderAlerts(); }catch(e){ console.error(e); }
-    if(curTab==="rot"){ try{ renderRot(); }catch(e){ console.error(e); } } if(curTab==="hist") renderHist(); if(curTab==="tasks") renderTasks(); if(curTab==="week"){ renderWeekView(); try{ renderEta(); }catch(e){ console.log(e); } } if(curTab==="doors") renderDoors(); if(curTab==="gal") renderGal(); if(curTab==="hr") renderHr(); if(curTab==="map") renderMap();
+    if(curTab==="rot"){ try{ renderRot(); }catch(e){ console.error(e); } } if(curTab==="hist") renderHist(); if(curTab==="tasks") renderTasks(); if(curTab==="week"){ renderWeekView(); try{ renderEta(); }catch(e){ console.log(e); } } if(curTab==="doors") renderDoors(); if(curTab==="gal") renderGal(); if(curTab==="hr") renderHr(); if(curTab==="map") renderMap(); if(curTab==="ctl"){ try{ renderCtl(); }catch(e){ console.error(e); } }
   }
   function renderDayExtras(reps){
     var mt=$("matTbl"); mt.innerHTML=""; var h=el("tr"); h.appendChild(el("th",null,"Materiały do zamówienia")); h.appendChild(el("th",null,"Team")); mt.appendChild(h);
@@ -1134,9 +1163,16 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     var QD={}, Q7={}, D7={}; all.forEach(function(r){ (r.qty||[]).forEach(function(m){ QD[m.task]=(QD[m.task]||0)+m.q; if(r.date>=from && r.date<=today){ Q7[m.task]=(Q7[m.task]||0)+m.q; (D7[m.task]=D7[m.task]||{})[r.date]=1; } }); });
     var L=(TASKS||[]).filter(function(t){ return t.unit && numQ(t.plan)>0 && t.status!=="Done"; }).map(function(t){ var pl=numQ(t.plan), dn=Math.min(pl,QD[t.id]||0), left=Math.max(0,pl-dn), rate=(Q7[t.id]||0)/7, days=Object.keys(D7[t.id]||{}).length;
       var eta= left<=0 ? "✓ zrobione" : rate>0 ? addDays(today,Math.ceil(left/rate)) : ""; return {t:t,pl:pl,dn:dn,left:left,rate:rate,days:days,eta:eta}; })
-      .filter(function(x){ return x.rate>0 || x.dn>0; }).sort(function(a,b){ return (a.eta||"9")<(b.eta||"9")?-1:1; });
+      .filter(function(x){ return x.rate>0 || x.dn>0; });
+    var PP={}, f14=addDays(today,-13); all.forEach(function(r){ if(r.date<f14||r.date>today) return; (r.rows||[]).forEach(function(x){ var v=parseFloat(String(x.pct||"").replace(",",".")); if(isNaN(v)) return; var o=(PP[x.task]=PP[x.task]||{}); o[r.date]=Math.max(o[r.date]||0,v); }); });
+    var inL={}; L.forEach(function(x){ inL[x.t.id]=1; });
+    (TASKS||[]).forEach(function(t){ if(inL[t.id] || t.status==="Done" || !PP[t.id]) return; var ds=Object.keys(PP[t.id]).sort(); if(ds.length<2) return;
+      var p0=PP[t.id][ds[0]], p1=PP[t.id][ds[ds.length-1]], dd=Math.max(1,Math.round((new Date(ds[ds.length-1])-new Date(ds[0]))/864e5)), rate=(p1-p0)/dd; if(p1>=100) return;
+      L.push({t:t,pct:true,p:p1,rate:rate,days:ds.length,left:100-p1,eta: rate>0? addDays(today,Math.ceil((100-p1)/rate)) : ""}); });
+    L.sort(function(a,b){ return (a.eta||"9")<(b.eta||"9")?-1:1; });
     if(!L.length){ box.innerHTML='<div class="muted">Za mało danych o ilościach.</div>'; return; }
     box.innerHTML='<table><tr><th>Zadanie</th><th>Deck</th><th>Zrobione / plan</th><th>%</th><th>Tempo (7 dni)</th><th>Koniec ok.</th><th>Pewność</th></tr>'+L.map(function(x){ var u=dispU(x.t), c=function(q){ return fmtQ(dispQ(x.t,q)); };
+      if(x.pct) return "<tr><td><b>"+esc(x.t.id)+"</b> "+esc(x.t.pl||x.t.name)+"</td><td>"+esc(x.t.deck||"")+"</td><td class=\"muted\">brak planu – z % w raportach</td><td><b>"+Math.round(x.p)+"%</b></td><td>"+(x.rate>0? fmtQ(Math.round(x.rate*10)/10)+" %/dzień" : "—")+"</td><td><b>"+(x.eta? dmy(x.eta) : "brak tempa")+"</b></td><td>"+(x.days>=4?"🟡 z %":"🔴 mało danych")+" ("+x.days+" dni)</td></tr>";
       return "<tr><td><b>"+esc(x.t.id)+"</b> "+esc(x.t.pl||x.t.name)+"</td><td>"+esc(x.t.deck||"")+"</td><td>"+c(x.dn)+" / "+c(x.pl)+" "+u+"</td><td><b>"+Math.min(100,Math.round(x.dn/x.pl*100))+"%</b></td><td>"+(x.left<=0?"—":x.rate? c(x.rate)+" "+u+"/dzień" : "—")+"</td><td><b>"+(x.eta? (/^\d/.test(x.eta)? dmy(x.eta) : x.eta) : "brak tempa")+"</b></td><td>"+(x.days>=4?"🟢 dobra":x.days>=2?"🟡 średnia":"🔴 mało danych")+" ("+x.days+" dni)</td></tr>"; }).join("")+"</table>"; }
   function reportText(r){
     var out=["#SEAVIA-LOG;v1;"+r.who+";"+r.date, "# Poprawione w panelu managera"];
@@ -1448,12 +1484,98 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     createUsers(list);
   });
 
+  // ---------- v124: Kontrola / CSA (nic nie wysyła – tylko podgląd i PDF do pobrania) ----------
+  var XC=null, XCl=false, XP=null, XPl=false;
+  function xAll(){ return Object.keys(st.reports).map(function(k){ return st.reports[k]; }).filter(function(r){ return r.status!=="deleted"; }); }
+  function xOslo(iso){ var d=new Date(iso); if(isNaN(d)) return ""; return new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Oslo",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}).format(d).replace(",",""); }
+  function xProj(x){ var t=task(x.task); return String(x.proj||(t&&t.proj)||"—"); }
+  function xIsExtra(t){ return t && (/^0+$/.test(String(t.proj||"")) || /EXTRA JOB/i.test(String(t.name||""))); }
+  function xDl(name,b64){ var bin=atob(b64), u=new Uint8Array(bin.length); for(var i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); var a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([u],{type:"application/pdf"})); a.download=name; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },2000); }
+  function xHtml(title,body){ return '<html><head><meta charset="utf-8"><style>body{font-family:Arial,sans-serif;font-size:11px;color:#17263a;margin:24px}h1{font-size:17px;color:#1f3a5f;margin:0 0 4px}h2{font-size:13px;color:#1f3a5f;margin:16px 0 6px}.s{color:#5e6b7c;font-size:10px}table{border-collapse:collapse;margin-top:6px}th{background:#1f3a5f;color:#fff;font-weight:bold;padding:5px 8px;border:1px solid #1f3a5f;text-align:left}td{padding:4px 8px;border:1px solid #d9dee6}td.r,th.r{text-align:right}tr.t td{background:#eef2f7;font-weight:bold}</style></head><body><h1>'+esc(title)+'</h1>'+body+'</body></html>'; }
+  function xPdfGet(btn,name,html){ if(!st.api){ toast("Brak połączenia z serwerem"); return; } var t=btn.textContent; btn.disabled=true; btn.textContent="Tworzę PDF…";
+    apiCall({action:"x.pdf",name:name,html:html}).then(function(j){ xDl(j.name,j.data); toast("PDF pobrany"); }).catch(function(e){ toast("Błąd: "+(e.message||e)); }).then(function(){ btn.disabled=false; btn.textContent=t; }); }
+  function renderCtl(){
+    // 2: zmienione po imporcie
+    var cb=$("xcBox"); if(!st.api){ cb.textContent="Brak połączenia z serwerem."; }
+    else if(!XC && !XCl){ XCl=true; apiCall({action:"x.changed"}).then(function(j){ XC=j.items||[]; XCl=false; if(curTab==="ctl") renderCtl(); }).catch(function(e){ XCl=false; cb.textContent="✗ "+(e.message||e); }); }
+    else if(XC){ cb.innerHTML=""; if(!XC.length){ cb.innerHTML='<span style="color:#1f9d55">✓ Brak – wszystkie poprawki z panelu są w Excelu.</span>'; }
+      XC.forEach(function(x){ var r=el("div",{style:"display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--line)"});
+        r.appendChild(el("span",null,"⚠ "+dmy(x.date)+" · "+(x.group||"")+" · "+x.who+" – poprawiony "+xOslo(x.at)+" (po imporcie)"));
+        var b1=el("button",{"class":"btn sm g",type:"button"},"Pokaż dzień"); b1.addEventListener("click",function(){ $("day").value=x.date; $("day").dispatchEvent(new Event("change")); $("tabs").children[0].click(); });
+        var b2=el("button",{"class":"btn sm",type:"button"},"✓ Poprawione w Excelu"); b2.addEventListener("click",function(){ b2.disabled=true; apiCall({action:"x.changedDone",id:x.id}).then(function(){ XC=XC.filter(function(y){ return y.id!==x.id; }); renderCtl(); }).catch(function(e){ b2.disabled=false; toast(e.message||e); }); });
+        r.appendChild(b1); r.appendChild(b2); cb.appendChild(r); }); }
+    // 6: spóźnione
+    var today=new Date().toISOString().slice(0,10), from=addDays(today,-13), late=[];
+    xAll().filter(function(r){ return r.date>=from && r.group!=="Management" && r.at; }).forEach(function(r){ var rec=xOslo(r.at); if(rec && rec.slice(0,10)>r.date){ var hrs=Math.round((new Date(r.at)-new Date(r.date+"T23:59:00+01:00"))/36e5); late.push([r.date,r.group||r.who,r.who,rec,hrs]); } });
+    late.sort(function(a,b){ return a[0]<b[0]?1:-1; });
+    var oNow=xOslo(new Date().toISOString()), oDay=oNow.slice(0,10), oH=parseInt(oNow.slice(11,13),10), miss=[];
+    if(oH>=21){ var reps=xAll().filter(function(r){ return r.date===oDay; }); Object.keys(GROUPS).filter(function(g){ return / [AB]$/.test(g) && g.slice(-1)===st.rot && GROUPS[g].length; }).forEach(function(g){ if(!reps.some(function(r){ return r.group===g; })) miss.push(g); }); }
+    $("xlBox").innerHTML=(miss.length?'<div style="color:#c0392b;font-weight:700;margin-bottom:6px">Dziś ('+dmy(oDay)+', po 21:00) brak raportu: '+esc(miss.join(", "))+'</div>':'')+
+      (late.length?'<table><tr><th>Dzień</th><th>Team</th><th>TL</th><th>Wysłany (czas NO)</th><th>Spóźnienie</th></tr>'+late.map(function(x){ return "<tr><td>"+dmy(x[0])+"</td><td>"+esc(x[1])+"</td><td>"+esc(x[2])+"</td><td>"+esc(x[3])+"</td><td><b>"+(x[4]>=24?Math.floor(x[4]/24)+" d "+(x[4]%24)+" h":x[4]+" h")+"</b></td></tr>"; }).join("")+"</table>":'<span style="color:#1f9d55">✓ Wszystkie raporty z ostatnich 14 dni wysłane w dniu pracy.</span>');
+    // 5: powiadomienia TL
+    var pb=$("xpBox"); if(!isAdmin()){ pb.textContent="Tylko administrator."; }
+    else if(!XP && !XPl){ XPl=true; Promise.all([apiCall({action:"users.list"}),apiCall({action:"pushStat"})]).then(function(a){ XP={u:a[0].users||[],p:a[1].people||{}}; XPl=false; if(curTab==="ctl") renderCtl(); }).catch(function(e){ XPl=false; pb.textContent="✗ "+(e.message||e); }); }
+    else if(XP){ var has={}; Object.keys(XP.p).forEach(function(n){ has[n.toLowerCase()]=1; }); var tl=XP.u.filter(function(u){ return u.active && (u.role==="tl"||u.role==="foreman"); });
+      var off=tl.filter(function(u){ return !has[u.name.toLowerCase()]; }), on=tl.filter(function(u){ return has[u.name.toLowerCase()]; });
+      pb.innerHTML='<div><b style="color:'+(off.length?"#c0392b":"#1f9d55")+'">'+(off.length?"Bez powiadomień ("+off.length+"): ":"✓ Wszyscy TL i foremani mają powiadomienia")+'</b>'+esc(off.map(function(u){ return u.name; }).join(", "))+'</div>'+(on.length?'<div style="margin-top:4px">Włączone: '+esc(on.map(function(u){ return u.name; }).join(", "))+'</div>':'')+'<div class="muted" style="font-size:12px;margin-top:6px">Od v124 aplikacja TL po zalogowaniu pokazuje duży przycisk „Włącz powiadomienia”, dopóki ich nie włączy. Na iPhonie działa tylko z aplikacji dodanej do ekranu początkowego.</div>'; }
+    xjRender(); xwRender();
+  }
+  $("xmRun").addEventListener("click",function(){ var D=$("day").value; if(!D||!st.api) return; var b=this; b.disabled=true;
+    apiCall({action:"x.mgmtRun",date:D}).then(function(j){ $("xmInfo").textContent=j.msg||"ok"; sync(true); }).catch(function(e){ $("xmInfo").textContent="✗ "+(e.message||e); }).then(function(){ b.disabled=false; }); });
+  // 7: extra job
+  function xjTasks(){ return (TASKS||[]).filter(xIsExtra); }
+  function xjData(){ var id=$("xjTask").value, f=$("xjFrom").value, t=$("xjTo").value, P={}, D={}, Q={};
+    xAll().filter(function(r){ return r.status!=="fix" && r.date>=f && r.date<=t; }).forEach(function(r){ r.rows.forEach(function(x){ if(x.task!==id) return; (P[x.emp]=P[x.emp]||{})[r.date]=((P[x.emp]||{})[r.date]||0)+x.h; D[r.date]=1; }); (r.qty||[]).forEach(function(m){ if(m.task===id){ Q[r.date]=(Q[r.date]||0)+m.q; D[r.date]=1; } }); });
+    return {P:P,D:Object.keys(D).sort(),Q:Q}; }
+  function xjRender(){ var sel=$("xjTask"), L=xjTasks(), cur=sel.value;
+    if(sel.options.length!==L.length){ sel.innerHTML=""; L.forEach(function(t){ sel.appendChild(el("option",{value:t.id},t.id+" · "+t.name)); }); if(cur) sel.value=cur; }
+    if(!L.length){ $("xjBox").innerHTML='<div class="muted">Brak zadań EXTRA JOB (projekt 0000).</div>'; return; }
+    if(!$("xjFrom").value){ var first=""; xAll().forEach(function(r){ r.rows.forEach(function(x){ if(xIsExtra(task(x.task)) && (!first||r.date<first)) first=r.date; }); }); $("xjFrom").value=first||addDays(new Date().toISOString().slice(0,10),-6); }
+    if(!$("xjTo").value) $("xjTo").value=new Date().toISOString().slice(0,10);
+    var tk=task(sel.value); if(!$("xjTitle").value || $("xjTitle").getAttribute("data-auto")===$("xjTitle").value){ var v="Time Sheet – EXTRA JOB – "+String(tk?tk.name:"").replace(/\s*\(EXTRA JOB\)\s*/i,""); $("xjTitle").value=v; $("xjTitle").setAttribute("data-auto",v); }
+    var d=xjData(), names=Object.keys(d.P).sort();
+    if(!names.length){ $("xjBox").innerHTML='<div class="muted">Brak godzin na tym zadaniu w wybranym okresie.</div>'; return; }
+    $("xjBox").innerHTML=xjTable(d,names,true); }
+  function xjTable(d,names,ui){ var tot=0, ct={};
+    var h='<table><tr><th>No.</th><th>Name</th>'+d.D.map(function(x){ return '<th class="r">'+dmy(x).slice(0,5)+'</th>'; }).join("")+'<th class="r">Hours</th></tr>';
+    names.forEach(function(n,i){ var s=0; h+='<tr><td>'+(i+1)+'</td><td>'+esc(n)+'</td>'+d.D.map(function(x){ var v=d.P[n][x]||0; s+=v; ct[x]=(ct[x]||0)+v; return '<td class="r">'+(v?fmtH(v):"")+'</td>'; }).join("")+'<td class="r"><b>'+fmtH(s)+'</b></td></tr>'; tot+=s; });
+    h+='<tr class="t"><td></td><td>Total</td>'+d.D.map(function(x){ return '<td class="r">'+fmtH(ct[x]||0)+'</td>'; }).join("")+'<td class="r">'+fmtH(tot)+'</td></tr></table>';
+    if(ui && Object.keys(d.Q).length) h+='<div class="muted" style="font-size:12px;margin-top:4px">Ilości (nie w PDF): '+d.D.filter(function(x){ return d.Q[x]; }).map(function(x){ return dmy(x).slice(0,5)+" "+fmtQ(d.Q[x]); }).join(" · ")+'</div>';
+    return h; }
+  ["xjTask","xjFrom","xjTo"].forEach(function(k){ $(k).addEventListener("change",xjRender); });
+  $("xjPdf").addEventListener("click",function(){ var d=xjData(), names=Object.keys(d.P).sort(); if(!names.length){ toast("Brak godzin"); return; }
+    var ttl=$("xjTitle").value.trim()||"Time Sheet – EXTRA JOB", rng=d.D.length===1? dmy(d.D[0]) : dmy(d.D[0])+" – "+dmy(d.D[d.D.length-1]);
+    xPdfGet(this,(ttl+" "+rng).replace(/[^\wąćęłńóśźżĄĆĘŁŃÓŚŹŻ\-. ]/g,"_"),xHtml(ttl+" – "+rng,xjTable(d,names,false))); });
+  // 9: tydzień dla CSA
+  function xwWeek(){ var d=$("xwDay").value||new Date().toISOString().slice(0,10), dt=new Date(d+"T12:00:00"), wd=(dt.getDay()+6)%7, mon=addDays(d,-wd), days=[]; for(var i=0;i<7;i++) days.push(addDays(mon,i)); return days; }
+  function xwData(){ var days=xwWeek(), mg=$("xwMg").checked, PR={}, PPL={}, TQ={}, TP={}, TH={}, XJ={};
+    xAll().filter(function(r){ return r.status!=="fix" && days.indexOf(r.date)>=0 && (mg || r.group!=="Management"); }).forEach(function(r){
+      r.rows.forEach(function(x){ if(x.task==="T-ABS") return; var p=xProj(x); (PR[p]=PR[p]||{})[r.date]=(PR[p][r.date]||0)+x.h; (PPL[r.date]=PPL[r.date]||{})[x.emp]=1;
+        if(x.task && !/^T-(LEA|SUP|ADM|LOG|TRV|ABS|FW)$/.test(x.task) && x.task!=="REQ"){ TH[x.task]=(TH[x.task]||0)+x.h; var v=parseFloat(String(x.pct||"").replace(",",".")); if(!isNaN(v)) TP[x.task]=Math.max(TP[x.task]||0,v); }
+        if(xIsExtra(task(x.task))) XJ[x.task]=(XJ[x.task]||0)+x.h; });
+      (r.qty||[]).forEach(function(m){ TQ[m.task]=(TQ[m.task]||0)+m.q; }); });
+    return {days:days,PR:PR,PPL:PPL,TQ:TQ,TP:TP,TH:TH,XJ:XJ}; }
+  function xwHtml(d){ var D=d.days, projs=Object.keys(d.PR).sort(), tot={}, all=0;
+    var h='<h2>Man-hours per project</h2><table><tr><th>Project No.</th>'+D.map(function(x){ return '<th class="r">'+["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][D.indexOf(x)]+' '+dmy(x).slice(0,5)+'</th>'; }).join("")+'<th class="r">Total</th></tr>';
+    projs.forEach(function(p){ var s=0; h+='<tr><td>'+esc(p==="0000"?"0000 – EXTRA JOB":p)+'</td>'+D.map(function(x){ var v=d.PR[p][x]||0; s+=v; tot[x]=(tot[x]||0)+v; return '<td class="r">'+(v?fmtH(v):"")+'</td>'; }).join("")+'<td class="r"><b>'+fmtH(s)+'</b></td></tr>'; all+=s; });
+    h+='<tr class="t"><td>Total</td>'+D.map(function(x){ return '<td class="r">'+fmtH(tot[x]||0)+'</td>'; }).join("")+'<td class="r">'+fmtH(all)+'</td></tr>';
+    h+='<tr><td>People on site</td>'+D.map(function(x){ return '<td class="r">'+(d.PPL[x]?Object.keys(d.PPL[x]).length:"")+'</td>'; }).join("")+'<td></td></tr></table>';
+    var tk=Object.keys(d.TH).sort();
+    if(tk.length){ h+='<h2>Task progress this week</h2><table><tr><th>Task</th><th>Deck</th><th>Location</th><th class="r">Man-hours</th><th class="r">Done this week</th><th class="r">Progress</th></tr>'+tk.map(function(id){ var t=task(id)||{};
+      return '<tr><td><b>'+esc(id)+'</b> '+esc(t.name||"")+'</td><td>'+esc(t.deck||"")+'</td><td>'+esc(t.loc||"")+'</td><td class="r">'+fmtH(d.TH[id])+'</td><td class="r">'+(d.TQ[id]? fmtQ(dispQ(t,d.TQ[id]))+" "+esc(dispU(t)) : "")+'</td><td class="r">'+(d.TP[id]!=null? Math.round(d.TP[id])+"%" : "")+'</td></tr>'; }).join("")+'</table>'; }
+    var xj=Object.keys(d.XJ); if(xj.length) h+='<h2>Extra jobs (project 0000)</h2><table><tr><th>Task</th><th class="r">Man-hours</th></tr>'+xj.map(function(id){ var t=task(id)||{}; return '<tr><td><b>'+esc(id)+'</b> '+esc(t.name||"")+'</td><td class="r">'+fmtH(d.XJ[id])+'</td></tr>'; }).join("")+'</table>';
+    return h; }
+  function xwRender(){ if(!$("xwDay").value) $("xwDay").value=addDays(new Date().toISOString().slice(0,10),-7); var d=xwData(); $("xwRange").textContent=dmy(d.days[0])+" – "+dmy(d.days[6]); $("xwBox").innerHTML=Object.keys(d.PR).length? xwHtml(d) : '<div class="muted">Brak raportów w tym tygodniu (panel ma raporty z ostatnich ~45 dni).</div>'; }
+  ["xwDay","xwMg"].forEach(function(k){ $(k).addEventListener("change",xwRender); });
+  $("xwPdf").addEventListener("click",function(){ var d=xwData(); if(!Object.keys(d.PR).length){ toast("Brak danych"); return; } var rng=dmy(d.days[0])+" – "+dmy(d.days[6]);
+    xPdfGet(this,"Weekly summary "+rng.replace(/ /g,""),xHtml("Weekly summary – NCBA project – "+rng,'<div class="s">Noble Claus Bachmann · Seavia Marine for CS Accommodation'+($("xwMg").checked?"":" · technicians only (management excluded)")+'</div>'+xwHtml(d))); });
+
   // ---------- zakładki ----------
   var curTab="day";
   Array.prototype.forEach.call($("tabs").children,function(b){ b.addEventListener("click",function(){
     curTab=b.getAttribute("data-t");
     Array.prototype.forEach.call($("tabs").children,function(x){ x.classList.toggle("on",x===b); });
-    ["day","hist","tasks","week","doors","gal","hr","map","rot","backup"].forEach(function(t){ $("tab-"+t).classList.toggle("on",t===curTab); });
+    ["day","hist","tasks","week","doors","gal","hr","map","rot","ctl","backup"].forEach(function(t){ $("tab-"+t).classList.toggle("on",t===curTab); });
     render(); window.scrollTo(0,0);
   }); });
   // ---------- galeria zdjęć progress ----------

@@ -150,7 +150,7 @@
   .install .r .y{background:var(--navy);color:#fff}.install .r .n{background:#fff;color:var(--muted)}
   .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:.25s;pointer-events:none;z-index:20}
   .toast.show{opacity:1}
-  body.locked main>*:not(#loginCard):not(#outbox){display:none!important}
+  body.locked main>*:not(#loginCard):not(#outbox):not(#updBox){display:none!important}
   body.locked .bar{display:none!important}
   .meme{position:fixed;inset:0;z-index:60;background:rgba(8,22,40,.92);display:flex;align-items:center;justify-content:center;padding:18px}
   .meme .mc{background:#fff;border-radius:18px;max-width:380px;width:100%;padding:18px 18px 16px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.4)}
@@ -172,6 +172,15 @@
 </header>
 
 <main>
+  <div id="updBox" style="display:none;margin:0 0 12px;padding:12px;border-radius:12px;background:#fdecea;border:2px solid #c0392b;font-size:15px">
+    <b>⚠ Jest nowa wersja aplikacji.</b><div style="font-size:13px;margin-top:2px">Zaktualizuj przed wysłaniem raportu – wpisy zostaną w telefonie.</div>
+    <button class="btn primary" id="updBtn" type="button" style="margin-top:8px">Zaktualizuj teraz</button>
+  </div>
+  <div id="pushBox" style="display:none;margin:0 0 12px;padding:12px;border-radius:12px;background:#fff6e0;border:2px solid #f0b429;font-size:15px">
+    <b>🔔 Włącz powiadomienia</b><div style="font-size:13px;margin-top:2px">Dostaniesz przypomnienie o raporcie i informację, gdy raport trzeba poprawić.</div>
+    <button class="btn primary" id="pushBtn" type="button" style="margin-top:8px">Włącz powiadomienia</button>
+    <div class="muted" id="pushInfo" style="font-size:12px;margin-top:4px"></div>
+  </div>
   <div id="outbox" style="display:none;margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#fff6e0;border:1px solid #f0d48a;font-size:14px">
     <b id="obTxt"></b>
     <div class="muted" style="font-size:12px;margin-top:2px">Wyśle się samo, gdy telefon złapie internet. Nie usuwaj aplikacji.</div>
@@ -443,6 +452,7 @@
   var QUICK_HOURS = [12, 10, 7, 5, 4.5, 4, 2.5, 1];
 
   var APP_VERSION = "11.12.2026 13:09";
+  var BUILD_V = 124;   // = version.json na serwerze; wyższa liczba tam = TL musi zaktualizować aplikację
   var BUILD_TS = 1797759251129;   // kiedy lista zadań w pliku była aktualna – starsza lista z linku jest ignorowana
   var DATA = JSON.parse(document.getElementById("app-data").textContent);
   var ROSTER_PLAN=[{"from": "2027-01-03", "note": "Krygier i Michalik -> rotacja A (Team 2 A)", "move": [["Krygier Marek", "Team 2 A", "Joiner"], ["Michalik Zbigniew", "Team 2 A", "Joiner"]]}, {"from": "2027-01-18", "note": "Bartosinski Robert - TL 1 B, ekipa Mosonia wraca z Team 3 B, dochodza Seligowski i Szczurek", "move": [["Bartosinski Robert", "Team 1 B", "Team Leader 1"], ["Umecki Wojciech", "Team 1 B", null], ["Kozaczków Marcel", "Team 1 B", null], ["Kotaś Igor", "Team 1 B", null], ["Januszek Łukasz", "Team 1 B", null], ["Czapiewski Patryk", "Team 1 B", null], ["Łączyński Krzysztof", "Team 1 B", null], ["Kocoł Marcin", "Team 1 B", null], ["Bryk Wojciech", "Team 1 B", null], ["Giese Rafał", "Team 1 B", null], ["Licbarski Czesław", "Team 1 B", null], ["Janowicz Stanisław", "Team 1 B", null], ["Jahnke Kamil", "Team 1 B", null], ["Seligowski Mariusz", "Team 1 B", "Joiner"], ["Szczurek Filip", "Team 1 B", "Insulation/Logistics"]]}];
@@ -1271,8 +1281,10 @@
     $("warnBox").style.display = w.length? "block":"none";
     $("sendBox").style.display = w.length? "none":"block";
     $("sheet").classList.add("open");
+    dupCheck();
   });
   function hardBlocks(){ var out=[], m=perPerson();
+    if(UPD_NEED) out.push("• Masz starą wersję aplikacji – kliknij czerwony przycisk „Zaktualizuj teraz” u góry ekranu (wpisy zostaną).");
     var missing=crew().map(function(p){ return p.n; }).filter(function(n){ return !m[n] && !(state.absent||{})[n]; });
     if(missing.length) out.push("• Brak godzin i powodu nieobecności: "+missing.join(", ")+" → w karcie „Obecność” wybierz powód (np. Choroba) albo dodaj im godziny.");
     var sh=shortNow().filter(function(n){ return !state.short[n]; });
@@ -1605,6 +1617,25 @@
       .catch(function(){});
   }
 
+  // ---------- wymuszona aktualizacja ----------
+  var UPD_NEED=false;
+  function verCheck(){ if(navigator.onLine===false) return; fetch("version.json?nc="+Date.now(),{cache:"no-store"}).then(function(r){ return r.ok?r.json():null; }).then(function(j){ if(!j||!(Number(j.v)>BUILD_V)) return; UPD_NEED=true; $("updBox").style.display="block"; }).catch(function(){}); }
+  $("updBtn").addEventListener("click",function(){ this.disabled=true; this.textContent="Aktualizuję…"; try{ save(); }catch(e){}
+    var go=function(){ location.replace(location.pathname+"?u="+Date.now()); };
+    if(navigator.serviceWorker && navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(function(r){ return r && r.update(); }).catch(function(){}).then(function(){ setTimeout(go,600); }); else go(); });
+  document.addEventListener("visibilitychange",function(){ if(!document.hidden) verCheck(); });
+  setTimeout(verCheck,2500); setInterval(verCheck,30*60e3);
+
+  // ---------- ta sama osoba w raporcie innego TL (sprawdzane przy wysyłaniu) ----------
+  function dupCheck(){ if(!SESSION||!API||navigator.onLine===false) return;
+    var d=$("date").value, mine={}; state.entries.forEach(function(e){ e.people.forEach(function(n){ mine[n]=1; }); });
+    tmPost({action:"x.dayPeople",date:d}).then(function(j){ var P=j.people||{}, hit=Object.keys(mine).filter(function(n){ var o=P[n]; return o && o.group!==grp.value && o.who!==rep.value; });
+      if(!hit.length || !$("sheet").classList.contains("open")) return;
+      var t="• Już w raporcie innego TL dziś: "+hit.map(function(n){ return n+" ("+P[n].who+(P[n].group?" · "+P[n].group:"")+")"; }).join(", ")+" → jeśli dziś pracowali u niego, usuń ich ze swoich wpisów albo w „Obecność” wybierz „Pracuje dziś u innego TL”. Godziny nie mogą być wpisane podwójnie.";
+      $("warnList").insertBefore(el("div",{style:"margin:4px 0;color:#c0392b;font-weight:600"},t),$("warnList").firstChild);
+      if($("warnHead").textContent.indexOf("Nie można")<0) $("warnHead").textContent="Sprawdź przed wysłaniem";
+      $("warnBox").style.display="block"; $("sendBox").style.display="none"; }).catch(function(){}); }
+
   // ---------- powiadomienia push (Firebase) ----------
   var PUSH={sdk:"https://www.gstatic.com/firebasejs/10.12.2/"};
   function pushLoad(src){ return new Promise(function(res,rej){ var s=document.createElement("script"); s.src=src; s.onload=res; s.onerror=function(){ rej(new Error("Nie udało się pobrać Firebase – sprawdź internet")); }; document.head.appendChild(s); }); }
@@ -1623,7 +1654,10 @@
   }
   function pushIsOn(){ try{ return localStorage.getItem("seavia-push")==="1" && pushSupported() && Notification.permission==="granted"; }catch(e){ return false; } }
   function pushInfoTL(){ var g=SESSION?guessGroup(SESSION.name):""; return {group:g, rot:(g.match(/ ([AB])$/)||[])[1]||""}; }
-  function pushLinkTL(){ var box=$("hdrSub"); if(!box||!SESSION) return; var old=$("pushLnk"); if(old) old.remove(); if(pushIsOn()) return;
+  function pushBoxTL(){ var b=$("pushBox"); if(!b) return; var on=!SESSION || pushIsOn(); var later=0; try{ later=Number(localStorage.getItem("seavia-push-later")||0); }catch(e){} b.style.display=(on||Date.now()<later)?"none":"block"; }
+  $("pushBtn").addEventListener("click",function(){ var b=this; b.disabled=true; b.textContent="Włączam…"; $("pushInfo").textContent="";
+    pushEnable(tmPost,pushInfoTL(),false).then(function(){ toast("✓ Powiadomienia włączone"); pushLinkTL(); }).catch(function(e){ $("pushInfo").textContent=e.message||String(e); try{ localStorage.setItem("seavia-push-later",String(Date.now()+6*3600e3)); }catch(x){} }).then(function(){ b.disabled=false; b.textContent="Włącz powiadomienia"; }); });
+  function pushLinkTL(){ pushBoxTL(); var box=$("hdrSub"); if(!box||!SESSION) return; var old=$("pushLnk"); if(old) old.remove(); if(pushIsOn()) return;
     var a=el("a",{href:"#",id:"pushLnk",style:"color:#ffd166;margin-left:6px"},"🔔 włącz powiadomienia");
     a.addEventListener("click",function(ev){ ev.preventDefault(); a.textContent="🔔 włączam…"; pushEnable(tmPost,pushInfoTL(),false).then(function(){ toast("✓ Powiadomienia włączone"); pushLinkTL(); }).catch(function(e){ a.textContent="🔔 włącz powiadomienia"; alertBox(e.message||String(e)); }); });
     box.appendChild(document.createTextNode(" ")); box.appendChild(a); }
