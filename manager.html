@@ -28,6 +28,8 @@
   header input,header select{width:auto;font:inherit;font-size:15px;padding:8px 10px;border-radius:9px;border:0;background:#fff;color:var(--ink)}
   main{max-width:1100px;margin:0 auto;padding:12px 12px 60px}
   .card{background:var(--card);border-radius:14px;padding:14px;margin:12px 0;box-shadow:0 0 0 1px var(--line)}
+  body.ro .acts,body.ro .qbox,body.ro #closeCard,body.ro #delDay,body.ro #alrtBox button,body.ro #alrtBox select,body.ro #xmRun,body.ro .pasteCard,body.nadm .adm{display:none!important}
+  body.nadm .lock select:disabled,body.nadm .lock input:disabled{border-color:transparent;background:none;opacity:1;color:inherit;-webkit-text-fill-color:currentColor}
   details.fold{padding:0;scroll-margin-top:100px}
   details.fold>summary{list-style:none;cursor:pointer;padding:14px;display:flex;align-items:center;gap:10px;user-select:none}
   details.fold>summary::-webkit-details-marker{display:none}
@@ -189,6 +191,7 @@
 </nav>
 <main>
 <div class="tab on" id="tab-day">
+  <div id="roBar" class="muted" style="display:none;margin:0 0 10px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:#fff">👁 Podgląd – raporty możesz przeglądać, bez zatwierdzania i zmian.</div>
   <a id="crewLink" class="btn p" href="./index.html" style="display:none;text-decoration:none;margin-bottom:12px">📝 Raport dzienny za całą załogę</a>
   <details class="card fold" id="tdFold"><summary><span class="ft">📍 Dziś</span><span class="fs" id="tdSum"></span></summary><div class="fb" id="tdBody"></div></details>
   <details class="card fold" id="wkFold"><summary><span class="ft">👷 Karta pracownika</span><span class="fs" id="wkSum">godziny, zadania, nieobecności i podróże z miesiąca</span></summary><div class="fb">
@@ -216,7 +219,7 @@
     </div>
   </section>
   <div id="normWarn"></div>
-  <section class="card">
+  <section class="card pasteCard">
     <h2>Wklej raporty z WhatsAppa <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">można kilka naraz</span></h2>
     <textarea id="paste" placeholder="Skopiuj wiadomość od Team Leadera (od #SEAVIA-LOG do #END) i wklej tutaj"></textarea>
     <div class="row" style="margin-top:8px">
@@ -468,14 +471,14 @@
     <div id="mtBox" class="muted">Wczytuję…</div></section>
 </div>
 <div class="tab" id="tab-rot">
-  <section class="card"><h2>Plan rotacji</h2>
+  <section class="card lock"><h2>Plan rotacji <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">zmienia tylko administrator</span></h2>
     <div class="muted" id="rsInfo" style="margin-bottom:8px;font-weight:600"></div>
     <div style="overflow-x:auto"><table id="rsTbl"></table></div>
-    <div class="row" style="gap:8px;margin-top:10px"><button class="btn sm g" id="rsAdd" type="button" style="width:auto">+ Kolejny okres</button><button class="btn sm p" id="rsSave" type="button" style="width:auto;display:none">Zapisz plan</button><span class="muted" id="rsMsg"></span></div>
+    <div class="row adm" style="gap:8px;margin-top:10px"><button class="btn sm g" id="rsAdd" type="button" style="width:auto">+ Kolejny okres</button><button class="btn sm p" id="rsSave" type="button" style="width:auto;display:none">Zapisz plan</button><span class="muted" id="rsMsg"></span></div>
     <div class="muted" style="margin-top:8px;font-size:13px">Według planu panel sam przełącza rotację A/B, a przypomnienia o raporcie idą tylko do tych TL, którzy są w pracy.</div>
   </section>
-  <section class="card"><h2>Przyjazdy i zjazdy</h2>
-    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+  <section class="card lock"><h2>Przyjazdy i zjazdy</h2>
+    <div class="row adm" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
       <label style="margin:0;flex:1 1 200px">Osoba<input id="trName" list="trPeople" placeholder="nazwisko imię"><datalist id="trPeople"></datalist></label>
       <label style="margin:0">Typ<select id="trType" style="width:auto"><option value="arr">Przyjazd</option><option value="dep">Zjazd</option></select></label>
       <label style="margin:0">Data<input type="date" id="trDate" style="width:auto"></label>
@@ -483,7 +486,7 @@
       <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="trNew" style="width:auto"> nowa osoba</label>
       <button class="btn p" id="trAdd" type="button" style="width:auto">Dodaj</button>
     </div>
-    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><button class="btn g" id="trAuto" type="button" style="width:auto">➕ Dodaj całą zmianę rotacji (najbliższa data zmiany)</button><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="trAll" style="width:auto"> pokaż też minione</label><span class="muted" id="trMsg"></span></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><button class="btn g adm" id="trAuto" type="button" style="width:auto">➕ Dodaj całą zmianę rotacji (najbliższa data zmiany)</button><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="trAll" style="width:auto"> pokaż też minione</label><span class="muted" id="trMsg"></span></div>
     <table id="trTbl" style="margin-top:10px"></table>
   </section>
   <section class="card"><h2>Nowe osoby – S1 i ubezpieczenie w Norwegii</h2>
@@ -560,7 +563,7 @@
     </div>
     <div class="row" style="margin-top:10px">
       <select id="uPerson" style="max-width:300px"></select>
-      <select id="uRole" style="max-width:150px"><option value="tl">tl</option><option value="manager">manager</option><option value="site">site (zdjęcia)</option><option value="foreman">foreman</option><option value="boss">big boss</option></select>
+      <select id="uRole" style="max-width:150px"><option value="tl">tl</option><option value="manager">manager</option><option value="site">site (zdjęcia)</option><option value="foreman">foreman</option><option value="viewer">podgląd</option><option value="boss">big boss (podgląd)</option></select>
       <button class="btn g" id="uAdd" type="button">Dodaj konto</button>
       <span class="muted" id="uInfo"></span>
     </div>
@@ -577,7 +580,7 @@
   <section class="card" id="rosterCard">
     <h2>Zmiany w składach teamów (od daty)</h2>
     <div class="muted" style="margin-bottom:8px">Np. „od 18.01 Bartosiński – Team Leader 1 w Team 1 B”. Aplikacja TL i panel same przestawią listy osób od tej daty. Wybierz „— odchodzi —”, gdy ktoś kończy pracę na projekcie. Arkusz Lists w Excelu zmień osobno.</div>
-    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+    <div class="row adm" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
       <label style="margin:0">Od dnia<input type="date" id="roFrom" style="width:auto"></label>
       <label style="margin:0;flex:1 1 200px">Osoba<input id="roName" list="roPeople" placeholder="nazwisko imię (np. Nowak Jan)"><datalist id="roPeople"></datalist></label>
       <label style="margin:0">Team<select id="roTeam" style="width:auto"><option value="Team 1 A">Team 1 A</option><option value="Team 1 B">Team 1 B</option><option value="Team 2 A">Team 2 A</option><option value="Team 2 B">Team 2 B</option><option value="Team 3 A">Team 3 A</option><option value="Team 3 B">Team 3 B</option><option value="Management">Management</option><option value="">— odchodzi z projektu —</option></select></label>
@@ -819,7 +822,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
 
   // ---------- render ----------
   function render(){
-    var reps=dayReports();
+    applyPerm(); var reps=dayReports();
     try{ if(typeof ISS!=="undefined"){ if(!OFF) offLoad(renderToday2); renderToday2(); } }catch(e){ console.error(e); }
     // board
     var b=$("board"); b.innerHTML="";
@@ -1189,7 +1192,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
   }
   // ---- v125: zamknięcie dnia jednym przyciskiem (pierwsze kliknięcie = podgląd, drugie = zatwierdzenie)
   var closeArm=null;
-  function closeAllRun(){ var D=$("day").value, box=$("closeAllOut"), btn=$("closeAllBtn"); if(!D) return;
+  function closeAllRun(){ if(roStop()) return; var D=$("day").value, box=$("closeAllOut"), btn=$("closeAllBtn"); if(!D) return;
     if(!st.api){ box.innerHTML='<span style="color:#c0392b">Brak połączenia z serwerem.</span>'; return; }
     closeCheck(); var L=(window.CLOSE_LAST&&window.CLOSE_LAST.day===D)? window.CLOSE_LAST.out : [];
     if(window.CLOSE_LAST && window.CLOSE_LAST.day===D && window.CLOSE_LAST.off){ closeArm=null; box.innerHTML=""; return; }
@@ -1265,7 +1268,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     if(r.rows.some(function(x){ return x.task==="REQ"; })) (r.req||[]).forEach(function(q){ out.push("#REQ;"+q.txt+";"+q.n+";"+q.h); });
     out.push("#END"); return out.join("\n");
   }
-  function pushEdit(r){
+  function pushEdit(r){ if(roStop()) return;
     if(!st.api || !r.sid) return;
     apiCall({action:"update",id:r.sid,text:reportText(r)}).then(function(){ toast("Zapisano w Google"); })
       .catch(function(e){ toast("Nie zapisano w Google: "+(e.message||e)); });
@@ -1427,14 +1430,14 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
       });
     }).catch(function(){});
   }
-  function dropReport(r){
+  function dropReport(r){ if(roStop()) return;
     if(r.sid){
       st.gone=st.gone||{}; st.gone[r.sid]=1;
       if(st.api) apiCall({action:"setStatus",id:r.sid,status:"deleted"}).catch(function(e){ toast("Nie usunięto w Google: "+(e.message||e)); });
     }
     delete st.reports[r.id];
   }
-  function pushStatus(r){
+  function pushStatus(r){ if(roStop()) return;
     if(!st.api || !r.sid) return;
     apiCall({action:"setStatus",id:r.sid,status:r.status,comment:r.comment||""}).catch(function(e){ toast("Nie zapisano w Google: "+(e.message||e)); });
   }
@@ -1462,7 +1465,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     rosterPlanAll().forEach(function(st0){ st0.move.forEach(function(m){ any=true; var tr=el("tr",st0.from<=today?{style:"opacity:.6"}:null);
       tr.appendChild(el("td",null,ddmm(st0.from)+"."+st0.from.slice(0,4))); tr.appendChild(el("td",null,m[0])); tr.appendChild(el("td",null,m[1]||"— odchodzi —")); tr.appendChild(el("td",null,m[2]||"bez zmian"));
       tr.appendChild(el("td",{"class":"muted"},st0.srv?(st0.srv.by||""):"na stałe w aplikacji"));
-      var td=el("td"); if(st0.srv){ var b=el("button",{"class":"btn g",type:"button",style:"padding:3px 8px"},"Usuń"); b.addEventListener("click",function(){ if(!confirm("Usunąć zmianę: "+m[0]+" od "+ddmm(st0.from)+"?")) return;
+      var td=el("td"); if(st0.srv && isAdmin()){ var b=el("button",{"class":"btn g",type:"button",style:"padding:3px 8px"},"Usuń"); b.addEventListener("click",function(){ if(!confirm("Usunąć zmianę: "+m[0]+" od "+ddmm(st0.from)+"?")) return;
         apiCall({action:"rosterDelete",id:st0.srv.id}).then(function(){ toast("Usunięto"); loadRoster(); }).catch(function(e){ toast("✗ "+(e.message||e)); }); }); td.appendChild(b); }
       tr.appendChild(td); t.appendChild(tr); }); });
     if(!any){ var e=el("tr"); e.appendChild(el("td",{colspan:"6","class":"muted"},"Brak zaplanowanych zmian.")); t.appendChild(e); }
@@ -1481,8 +1484,8 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     st.api={u:u,mk:mk,login:lg}; $("cfgInfo").textContent="Łączę…";
     apiCall({action:"login"}).then(function(j){
       if(j.role!=="manager" && j.role!=="admin") throw new Error("To konto Team Leadera – nie ma dostępu do panelu");
-      st.api.role=j.role; st.api.name=j.name;
-      save(); fillCfg(); $("cfgInfo").textContent="✓ Połączono jako "+j.name+(j.role==="admin"?" (administrator)":""); sync();
+      st.api.role=j.role; st.api.name=j.name; st.api.ro=!!j.ro;
+      save(); fillCfg(); applyPerm(); $("cfgInfo").textContent="✓ Połączono jako "+j.name+(j.role==="admin"?" (administrator)":""); sync();
     }).catch(function(e){ $("cfgInfo").textContent="✗ "+(e.message||e)+" – sprawdź adres i hasło."; st.api=null; save(); fillCfg(); });
   });
   $("cfgLink").addEventListener("click",function(){
@@ -1508,7 +1511,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     if(!USERS.length){ var e0=el("tr"); e0.appendChild(el("td",{"class":"muted",colspan:"7"},"Brak kont – utwórz je przyciskiem powyżej.")); t.appendChild(e0); }
     USERS.sort(function(a,b){return a.name<b.name?-1:1;}).forEach(function(u){
       var tr=el("tr"); tr.appendChild(el("td",null,u.name)); tr.appendChild(el("td",null,u.login));
-      var rs=el("select",{style:"width:auto;padding:5px 8px"}); ["tl","foreman","manager","site","boss"].forEach(function(r){ rs.appendChild(el("option",{value:r},r==="boss"?"big boss":r)); }); rs.value=u.role;
+      var rs=el("select",{style:"width:auto;padding:5px 8px"}); ["tl","foreman","manager","viewer","site","boss"].forEach(function(r){ rs.appendChild(el("option",{value:r},r==="boss"?"big boss (podgląd)":r==="viewer"?"podgląd":r)); }); rs.value=u.role;
       rs.addEventListener("change",function(){ apiCall({action:"users.set",login:u.login,role:rs.value}).then(function(){ toast("Zmieniono rolę"); u.role=rs.value; }).catch(function(e){ toast(e.message||e); }); });
       var td=el("td"); td.appendChild(rs); tr.appendChild(td);
       var cb=el("input",{type:"checkbox"}); cb.checked=u.active;
@@ -1529,7 +1532,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
   function loginMsg(c){
     var link=foremanLink();
     return "Cześć! Aplikacja do raportów dziennych – Norway Project:\n"+link+"\n\nLogin: "+c.login+"\nPIN: "+c.pin+
-      "\n\nOtwórz link, zainstaluj aplikację (Dodaj do ekranu głównego) i zaloguj się. PIN-u nie przekazuj nikomu."+((c.role==="manager"||c.role==="boss"||c.role==="foreman")?"\nPanel managera: "+link.split("#")[0]+"manager.html":"");
+      "\n\nOtwórz link, zainstaluj aplikację (Dodaj do ekranu głównego) i zaloguj się. PIN-u nie przekazuj nikomu."+((c.role==="manager"||c.role==="boss"||c.role==="foreman"||c.role==="viewer")?"\nPanel managera: "+link.split("#")[0]+"manager.html":"");
   }
   function showCreated(list,title){
     var box=$("uNew"); box.innerHTML="";
@@ -3095,6 +3098,12 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     r.readAsText(f);
   });
 
+  // ---------- v135: uprawnienia (podgląd raportów, rotacja tylko administrator) ----------
+  function isRO(){ return !!(st.api && st.api.ro); }
+  function roStop(){ if(!isRO()) return false; toast("Masz dostęp tylko do podglądu raportów"); return true; }
+  function applyPerm(){ document.body.classList.toggle("ro",isRO()); document.body.classList.toggle("nadm",!isAdmin()); $("roBar").style.display=isRO()?"block":"none"; }
+  function refreshMe(){ if(!st.api || !st.api.login) { applyPerm(); return; } apiCall({action:"ping"}).then(function(j){ if(!st.api) return; var ch=!!st.api.ro!==!!j.ro || st.api.role!==j.role; st.api.role=j.role; st.api.name=j.name; st.api.ro=!!j.ro; save(); if(ch) render(); else applyPerm(); }).catch(function(){}); }
+  setTimeout(refreshMe,800); document.addEventListener("visibilitychange",function(){ if(document.visibilityState==="visible") refreshMe(); });
   // ---------- controls ----------
   $("day").value=st.day||today();
   $("day").addEventListener("change",function(){ st.day=$("day").value; save(); render(); });
@@ -3173,7 +3182,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
         ["isNew","s1","ins"].forEach(function(k){ var c=el("input",{type:"checkbox",style:"width:auto"}); c.checked=!!t[k]; if(k!=="isNew" && !t.isNew) c.disabled=true; c.addEventListener("change",function(){ t[k]=c.checked; trSave([t]); }); var x=el("td",{style:"text-align:center"}); x.appendChild(c); tr.appendChild(x); });
         var del=el("button",{type:"button","class":"btn ghost",style:"width:auto;margin:0;padding:3px 8px"},"✕"); del.addEventListener("click",function(){ if(del.textContent==="✕"){ del.textContent="usuń?"; setTimeout(function(){ del.textContent="✕"; },3000); return; } apiCall({action:"travelDelete",id:t.id}).then(function(){ toast("Usunięto"); trLoad(); }).catch(function(e){ toast("✗ "+(e.message||e)); }); });
         td=el("td"); td.appendChild(del); tr.appendChild(td);
-        if(t.date===today) tr.style.background="#eef6ff"; tt.appendChild(tr); }); }
+        if(t.date===today) tr.style.background="#eef6ff"; tt.appendChild(tr); }); lockRot(tt); }
     var nb=$("trNewBox"); nb.innerHTML=""; var nw=items.filter(function(t){ return t.isNew && t.type==="arr" && t.date>=isoAdd(today,-14); });
     if(!nw.length) nb.appendChild(el("div",{"class":"muted"},"Brak nowych osób w planie przyjazdów."));
     nw.forEach(function(t){ var ok=t.s1&&t.ins; nb.appendChild(el("div",{style:"margin:3px 0;color:"+(ok?"#1f9d55":"#c0392b")},(ok?"✓ ":"✗ ")+t.name+" – przyjazd "+dmy(t.date)+" · S1: "+(t.s1?"tak":"BRAK")+" · ubezpieczenie NO: "+(t.ins?"tak":"BRAK"))); });
@@ -3183,7 +3192,8 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     P.forEach(function(p,i){ if(!RSD && p.dep<addDays(T,-31)) return; var tr=el("tr"), now=p.from<=T&&T<=p.to, td=el("td"), sl=el("select",{style:"width:auto;padding:4px 24px 4px 8px"}); ["A","B"].forEach(function(r){ sl.appendChild(el("option",{value:r},r)); }); sl.value=p.rot; sl.addEventListener("change",function(){ rsEdit(i,"rot",sl.value); }); td.appendChild(sl); tr.appendChild(td);
       ["arr","from","to","dep"].forEach(function(k){ var c=el("td"), x=el("input",{type:"date",style:"width:auto;padding:4px 6px"}); x.value=p[k]; x.addEventListener("change",function(){ if(x.value) rsEdit(i,k,x.value); }); c.appendChild(x); tr.appendChild(c); });
       tr.appendChild(el("td",null,String(Math.round((new Date(p.to)-new Date(p.from))/864e5)+1))); var q=el("td",{style:"white-space:nowrap"}); q.appendChild(document.createTextNode(now?"● teraz ":p.to<T?"minęła ":"")); if(p.to>=T){ var d=el("button",{type:"button","class":"btn sm g",style:"width:auto;padding:3px 8px"},"✕"); d.addEventListener("click",function(){ rsDraft(); RSD.splice(i,1); renderPlan(); }); q.appendChild(d); } tr.appendChild(q);
-      if(now) tr.style.fontWeight="700"; if(p.to<T) tr.style.opacity=".6"; tb.appendChild(tr); }); }
+      if(now) tr.style.fontWeight="700"; if(p.to<T) tr.style.opacity=".6"; tb.appendChild(tr); }); lockRot(tb); }
+  function lockRot(t){ if(isAdmin()) return; Array.prototype.forEach.call(t.querySelectorAll("input,select"),function(x){ x.disabled=true; }); Array.prototype.forEach.call(t.querySelectorAll("button"),function(x){ x.remove(); }); }
   function rsDraft(){ if(!RSD) RSD=rotPlan().map(function(p){ return Object.assign({},p); }); $("rsMsg").textContent="Niezapisane zmiany"; }
   function rsEdit(i,k,v){ rsDraft(); RSD[i][k]=v; $("rsSave").style.display=""; }
   $("rsAdd").addEventListener("click",function(){ if(!TRV) return; rsDraft(); var l=RSD[RSD.length-1], a=l?l.dep:rosterToday(); RSD.push({rot:l&&l.rot==="A"?"B":"A",arr:a,from:a,to:addDays(a,13),dep:addDays(a,14)}); renderPlan(); });
