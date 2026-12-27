@@ -313,7 +313,7 @@
       </div>
     </div>
     <div id="qtyBox" style="display:none">
-      <label for="qty">Zrobione dziś – obowiązkowo <span id="qtyUnit" class="badge"></span></label>
+      <label for="qty">Zrobione dziś – można uzupełnić później <span id="qtyUnit" class="badge"></span></label>
       <input id="qty" type="number" inputmode="decimal" min="0" step="0.5" placeholder="ile dziś zrobiliście? (0 jeśli nic)">
       <div id="qtyInfo" class="muted" style="font-size:12px;margin-top:4px"></div>
       <div id="doorBox" style="display:none;margin-top:8px">
@@ -367,6 +367,7 @@
 
   <section class="card">
     <h2>3 · Dzisiejsze wpisy</h2>
+    <div id="fillBar" style="display:none;margin-bottom:10px;padding:10px 12px;border-radius:10px;background:#fff6e0;border:1px solid #f0b429;font-size:14px"></div>
     <div id="entries"></div>
     <button class="btn ghost" id="repeatBtn" type="button" style="display:none;margin-top:4px"></button>
   </section>
@@ -461,7 +462,7 @@
   var QUICK_HOURS = [12, 10, 7, 5, 4.5, 4, 2.5, 1];
 
   var APP_VERSION = "11.12.2026 13:09";
-  var BUILD_V = 126;   // = version.json na serwerze; wyższa liczba tam = TL musi zaktualizować aplikację
+  var BUILD_V = 128;   // = version.json na serwerze; wyższa liczba tam = TL musi zaktualizować aplikację
   var BUILD_TS = 1797759251129;   // kiedy lista zadań w pliku była aktualna – starsza lista z linku jest ignorowana
   var DATA = JSON.parse(document.getElementById("app-data").textContent);
   var ROSTER_PLAN=[{"from": "2027-01-03", "note": "Krygier i Michalik -> rotacja A (Team 2 A)", "move": [["Krygier Marek", "Team 2 A", "Joiner"], ["Michalik Zbigniew", "Team 2 A", "Joiner"]]}, {"from": "2027-01-18", "note": "Bartosinski Robert - TL 1 B, ekipa Mosonia wraca z Team 3 B, dochodza Seligowski i Szczurek", "move": [["Bartosinski Robert", "Team 1 B", "Team Leader 1"], ["Umecki Wojciech", "Team 1 B", null], ["Kozaczków Marcel", "Team 1 B", null], ["Kotaś Igor", "Team 1 B", null], ["Januszek Łukasz", "Team 1 B", null], ["Czapiewski Patryk", "Team 1 B", null], ["Łączyński Krzysztof", "Team 1 B", null], ["Kocoł Marcin", "Team 1 B", null], ["Bryk Wojciech", "Team 1 B", null], ["Giese Rafał", "Team 1 B", null], ["Licbarski Czesław", "Team 1 B", null], ["Janowicz Stanisław", "Team 1 B", null], ["Jahnke Kamil", "Team 1 B", null], ["Seligowski Mariusz", "Team 1 B", "Joiner"], ["Szczurek Filip", "Team 1 B", "Insulation/Logistics"]]}];
@@ -1084,13 +1085,14 @@
     if(selected.length===0){ err.textContent="Zaznacz co najmniej jedną osobę."; return; }
     if(!(h>0 && h<=24)){ err.textContent="Wpisz godziny (0,5–24)."; $("hours").focus(); return; }
     if(pct!=="" && !(pct>=0 && pct<=100)){ err.textContent="% wykonania: 0–100."; return; }
-    var tq=taskById(tid), qty="";
+    var tq=taskById(tid), qty="", later=false;
     if(tq && tq.unit && $("qty").value!==""){ qty=parseFloat(String($("qty").value).replace(",",".")); if(!(qty>=0 && qty<=100000)){ err.textContent="Zrobione dziś: wpisz liczbę."; return; } qty=qIn(tq,qty); }
     if(tq && tq.unit && qty===""){
       var hasQ=state.entries.some(function(x,i){ return i!==editIdx && x.task===tid && x.qty!=="" && x.qty!=null; });
-      if(!hasQ){ err.textContent="Wpisz ile dziś zrobiliście ("+unitPL(tq.unit)+"). Jeśli nic – wpisz 0."; $("qty").focus(); return; }
+      if(!hasQ) later=true;   // ilość można uzupełnić na koniec dnia – bez niej raport nie wyjdzie
     }
-    if(autoPctOn(tq)) pct = $("status").value==="Done" ? 100 : autoPct(tq, qty===""?0:qty);
+    if(later && autoPctOn(tq) && $("status").value!=="Done") pct="";
+    else if(autoPctOn(tq)) pct = $("status").value==="Done" ? 100 : autoPct(tq, qty===""?0:qty);
     var dT=isDoorTask(tq) ? formDoors.slice() : [];
     var wrongD=dT.filter(function(x){ return doorDeck(x)!==tq.deck; });
     if(wrongD.length){ err.textContent="Drzwi "+wrongD.join(", ")+" są na innym decku ("+wrongD.map(doorDeck).join(", ")+") niż zadanie ("+tq.deck+"). Wybierz zadanie drzwi dla właściwego decku albo odznacz te drzwi."; return; }
@@ -1103,13 +1105,13 @@
     if(e.stopH>0 && e.stopD.length<5){ err.textContent="Napisz dlaczego był postój (np. na co czekaliście i do której)."; return; }
     if(editIdx>=0){ (state.entries[editIdx].photos||[]).forEach(function(id){ if(e.photos.indexOf(id)<0) PH.del(id); }); }
     if(editIdx>=0){ state.entries[editIdx]=e; toast("Zapisano zmiany"); }
-    else { state.entries.push(e); toast("Dodano wpis"); }
+    else { state.entries.push(e); toast(later?"Dodano – ilość uzupełnisz na koniec dnia":"Dodano wpis"); }
     formPhotos=[]; formDoors=[]; save(); resetForm(); renderEntries();
     window.scrollTo({top: document.getElementById("entries").getBoundingClientRect().top + window.scrollY - 90, behavior:"smooth"});
   });
 
   function editEntry(i){
-    var e=state.entries[i]; editIdx=i; formDoors=(e.doors||[]).slice();
+    var e=state.entries[i]; if(fillIdx>=0){ fillIdx=-1; renderEntries(); } editIdx=i; formDoors=(e.doors||[]).slice();
     setTask(e.task); if(e.task==="REQ"){ $("taskCustom").value=e.req||""; renderTaskInfo(); }
     formPhotos=(e.photos||[]).slice(); renderFormPhotos();
     selected=e.people.slice(); $("hours").value=e.hours;
@@ -1118,6 +1120,41 @@
     renderTaskInfo(); renderPeople(); markQuick();
     window.scrollTo({top: $("form").offsetTop-70, behavior:"smooth"});
   }
+
+  // ---------- szybkie uzupełnienie wpisu na koniec dnia ----------
+  var fillIdx=-1;
+  function needFill(e){ var t=taskById(e.task); return !!(t && t.unit && !qtyOk(e.task)); }
+  function fillPct(t,skip,q){ var plan=numQ(t.plan); return plan? Math.min(100,Math.round((doneBase(t)+todayQty(t.id,skip)+q)/plan*100)) : ""; }
+  function fillBox(e,i,t){
+    var w=el("div",{"class":"fillbox",style:"margin-top:10px;padding:10px;border-radius:10px;background:rgba(47,128,237,.07);border:1px solid rgba(47,128,237,.3)"});
+    var auto=autoPctOn(t), num=function(v){ return parseFloat(String(v).replace(",",".")); };
+    var fld=function(lab,inp){ var x=el("div"); x.appendChild(el("label",{style:"margin-top:6px"},lab)); x.appendChild(inp); return x; };
+    var r1=el("div",{"class":"row"}), q=null, pc=el("input",{type:"number",inputmode:"numeric",min:"0",max:"100",placeholder:"0–100"}), hint=el("div",{"class":"muted",style:"font-size:12px;margin-top:4px"});
+    if(t.unit){ q=el("input",{type:"number",inputmode:"decimal",min:"0",step:"0.5",placeholder:"0 jeśli nic"}); q.value=(e.qty===""||e.qty==null)?"":qShow(t,e.qty); r1.appendChild(fld("Zrobione dziś ("+uShow(t)+")",q)); }
+    pc.value=e.pct===""||e.pct==null?"":e.pct; r1.appendChild(fld("% wykonania",pc)); w.appendChild(r1); w.appendChild(hint);
+    var r2=el("div",{"class":"row"}), h=el("input",{type:"number",inputmode:"decimal",min:"0",max:"24",step:"0.5"}), st=el("select");
+    h.value=e.hours; [["","bez zmian"],["In progress","In progress"],["Done","Done"]].forEach(function(o){ st.appendChild(el("option",{value:o[0]},o[1])); }); st.value=e.status||"";
+    r2.appendChild(fld("Godziny na osobę",h)); r2.appendChild(fld("Status zadania",st)); w.appendChild(r2);
+    var dt=el("input",{type:"text"}), nt=el("input",{type:"text"}); dt.value=e.details||""; nt.value=e.notes||""; w.appendChild(fld("Szczegóły pracy",dt)); w.appendChild(fld("Uwagi / problemy",nt));
+    var upd=function(){ if(!auto) return; var v=q.value===""?null:qIn(t,num(q.value)||0); pc.disabled=true; pc.value=st.value==="Done"?100:(v==null?"":fillPct(t,i,v)); hint.textContent="% liczy się sam z ilości (plan "+fmtQ(qShow(t,numQ(t.plan)))+" "+uShow(t)+")"; };
+    if(q) q.addEventListener("input",upd); st.addEventListener("change",upd); upd();
+    var er=el("div",{"class":"err"}); w.appendChild(er);
+    var sv=el("button",{"class":"btn primary",type:"button",style:"margin-top:8px"},"Zapisz"); w.appendChild(sv);
+    w.appendChild(el("div",{"class":"muted",style:"font-size:12px;margin-top:6px"},"Zdjęcia, ludzie, materiały i postój: przycisk „Edytuj”."));
+    sv.addEventListener("click",function(){
+      var nh=num(h.value), nq=e.qty, np=pc.value===""?"":num(pc.value);
+      if(!(nh>0 && nh<=24)){ er.textContent="Wpisz godziny (0,5–24)."; return; }
+      if(q){ if(q.value==="") nq=""; else { nq=num(q.value); if(!(nq>=0 && nq<=100000)){ er.textContent="Zrobione dziś: wpisz liczbę."; return; } nq=qIn(t,nq); } }
+      if(np!=="" && !(np>=0 && np<=100)){ er.textContent="% wykonania: 0–100."; return; }
+      e.hours=nh; e.qty=nq; e.status=st.value; e.details=clean(dt.value); e.notes=clean(nt.value); e.pct=e.status==="Done"?100:np;
+      if(auto){ var some=qtyOk(e.task), tot=some?(e.status==="Done"?100:fillPct(t,-1,0)):""; state.entries.forEach(function(x){ if(x.task===e.task && x.status!=="Done") x.pct=tot; }); }
+      fillIdx=-1; save(); renderEntries(); toast("Zapisano");
+      var nx=state.entries.findIndex(needFill); if(nx>=0 && !isDoorTask(taskById(state.entries[nx].task))){ fillIdx=nx; renderEntries(); }
+    });
+    return w; }
+  function renderFillBar(){ var b=$("fillBar"), L=state.entries.filter(needFill), seen={}, ids=[]; L.forEach(function(e){ if(!seen[e.task]){ seen[e.task]=1; ids.push(e.task); } });
+    b.style.display=ids.length?"block":"none"; b.innerHTML=""; if(!ids.length) return;
+    b.appendChild(el("b",null,"Do uzupełnienia przed wysłaniem: "+ids.length)); b.appendChild(el("div",{style:"margin-top:2px"},ids.join(", ")+" – wpisz, ile dziś zrobiono. Możesz to zrobić na koniec dnia.")); }
 
   // ---------- list ----------
   function renderEntries(){ try{ renderDoorToday(); }catch(e){}
@@ -1130,7 +1167,7 @@
       top.appendChild(left);
       top.appendChild(el("div",{"class":"h"}, e.people.length+" × "+fmtH(e.hours)+" h"));
       d.appendChild(top);
-      var meta=[]; if(e.doors&&e.doors.length) meta.push("🚪 "+e.doors.join(", ")); if(t&&t.unit&&!qtyOk(e.task)) meta.push("⚠ BRAK ILOŚCI – kliknij Edytuj i wpisz ile zrobiono"); if(e.status) meta.push(e.status); if(e.pct!=="") meta.push(e.pct+"%"); if(e.qty!==""&&e.qty!=null&&t&&t.unit) meta.push("Zrobione: "+fmtQ(qShow(t,e.qty))+" "+uShow(t)); if(e.details) meta.push(e.details); if(e.notes) meta.push("Uwagi: "+e.notes); if(e.mat) meta.push("Materiały: "+e.mat); if(e.stopH) meta.push("Postój: "+fmtH(e.stopH)+" h ("+e.stopR+(e.stopD?" – "+e.stopD:"")+")");
+      var meta=[]; if(e.doors&&e.doors.length) meta.push("🚪 "+e.doors.join(", ")); if(t&&t.unit&&!qtyOk(e.task)) meta.push("⚠ DO UZUPEŁNIENIA: ile zrobiono"); if(e.status) meta.push(e.status); if(e.pct!=="") meta.push(e.pct+"%"); if(e.qty!==""&&e.qty!=null&&t&&t.unit) meta.push("Zrobione: "+fmtQ(qShow(t,e.qty))+" "+uShow(t)); if(e.details) meta.push(e.details); if(e.notes) meta.push("Uwagi: "+e.notes); if(e.mat) meta.push("Materiały: "+e.mat); if(e.stopH) meta.push("Postój: "+fmtH(e.stopH)+" h ("+e.stopR+(e.stopD?" – "+e.stopD:"")+")");
       if(meta.length) d.appendChild(el("div",{"class":"meta"},meta.join(" · ")));
       d.appendChild(el("div",{"class":"ppl"},e.people.join(", ")));
       if(e.photos && e.photos.length){
@@ -1139,9 +1176,11 @@
         d.appendChild(th);
       }
       var act=el("div",{"class":"act"});
+      if(t && !isDoorTask(t) && e.task!=="REQ" && editIdx!==i){ var b0=el("button",{type:"button"},"✚ Uzupełnij"); b0.addEventListener("click",function(){ fillIdx=fillIdx===i?-1:i; renderEntries(); }); act.appendChild(b0); }
       var b1=el("button",{type:"button"},"Edytuj"); b1.addEventListener("click",function(){editEntry(i);});
-      var b2=el("button",{type:"button","class":"del"},"Usuń"); b2.addEventListener("click",function(){ if(confirmDel(i)){ (state.entries[i].photos||[]).forEach(PH.del); state.entries.splice(i,1); save(); renderEntries(); } });
+      var b2=el("button",{type:"button","class":"del"},"Usuń"); b2.addEventListener("click",function(){ if(confirmDel(i)){ (state.entries[i].photos||[]).forEach(PH.del); state.entries.splice(i,1); fillIdx=-1; save(); renderEntries(); } });
       act.appendChild(b1); act.appendChild(b2); d.appendChild(act);
+      if(fillIdx===i) d.appendChild(fillBox(e,i,t));
       box.appendChild(d);
     });
     autoTLs().forEach(function(a){
@@ -1155,7 +1194,7 @@
       d.appendChild(el("div",{"class":"meta"},"Żeby wpisać inaczej – dodaj Team Leadera ręcznie albo wyłącz to w kroku 1."));
       box.appendChild(d);
     });
-    renderSummary(); renderToday(); renderPeople(); renderAbsent(); renderRepeat();
+    renderFillBar(); renderSummary(); renderToday(); renderPeople(); renderAbsent(); renderRepeat();
   }
   // ---------- nieobecni ----------
   state.absent = state.absent || {};
@@ -1284,7 +1323,7 @@
     var bad=state.entries.filter(function(e){ return NO_PICK[String(e.task).toUpperCase()]; });
     if(bad.length){ window.alert(bad.map(function(e){ return e.task; }).filter(function(v,i,a){ return a.indexOf(v)===i; }).join(", ")+" może mieć tylko Team Leader – dodaje się automatycznie.\n\nZmień te wpisy na zadanie, przy którym ludzie pracowali:\n\n"+bad.map(function(e){ return e.people.join(", ")+" ("+fmtH(e.hours)+" h)"; }).join("\n")); renderEntries(); return; }
     var miss=[]; state.entries.forEach(function(e){ var t=taskById(e.task); if(t&&t.unit&&!qtyOk(e.task)&&miss.indexOf(e.task)<0) miss.push(e.task); });
-    if(miss.length){ toast("Brak ilości (ile zrobiono dziś): "+miss.join(", ")); renderEntries(); var en=document.querySelector("#entries"); if(en) en.scrollIntoView({behavior:"smooth"}); return; }
+    if(miss.length){ toast("Uzupełnij, ile zrobiono dziś: "+miss.join(", ")); fillIdx=state.entries.findIndex(function(e){ return needFill(e) && !isDoorTask(taskById(e.task)); }); renderEntries(); var en=document.querySelector("#entries"); if(en) en.scrollIntoView({behavior:"smooth"}); return; }
     // ponad 13 h na osobę w jednym dniu = prawie na pewno wpisy z dwóch dni albo pomyłka
     var perH={}; state.entries.forEach(function(e){ e.people.forEach(function(n){ perH[n]=(perH[n]||0)+e.hours; }); });
     var over=Object.keys(perH).filter(function(n){ return perH[n]>13; });

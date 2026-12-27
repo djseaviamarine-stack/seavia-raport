@@ -176,7 +176,8 @@
   <a id="crewLink" class="btn p" href="./index.html" style="display:none;text-decoration:none;margin-bottom:12px">📝 Raport dzienny za całą załogę</a>
   <div id="alrtBox"></div>
   <section class="card" id="closeCard"><h2>Zamknięcie dnia <span class="muted" id="closeDay" style="text-transform:none;letter-spacing:0;font-weight:400"></span></h2>
-    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="closeBtn" type="button" style="width:auto">✔ Sprawdź dzień</button><span class="muted" style="font-size:12px">teamy · obecność · godziny · projekty · T-LEA</span></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="closeBtn" type="button" style="width:auto">✔ Sprawdź dzień</button><button class="btn p" id="closeAllBtn" type="button" style="width:auto">⚡ Zamknij dzień</button><span class="muted" style="font-size:12px">sprawdza wszystko · zatwierdza raporty bez błędów · dodaje management</span></div>
+    <div id="closeAllOut" style="margin-top:6px"></div>
     <div id="closeOut" style="margin-top:8px"></div>
     <div id="mgmtBox" style="margin-top:8px"></div>
   </section>
@@ -459,8 +460,13 @@
   </section>
 </div>
 <div class="tab" id="tab-ctl">
+  <section class="card"><h2>Kalendarz dni wolnych <span class="muted" id="ofInfo" style="text-transform:none;letter-spacing:0;font-weight:400"></span></h2>
+    <div class="muted" style="margin-bottom:8px">Kliknij dzień, żeby oznaczyć go jako wolny (jeszcze raz = roboczy). W dni wolne nie wychodzą przypomnienia, raport PDF ani alerty, a po przerwie wszystko rusza samo. Zapisuje się od razu.</div>
+    <div class="row" style="gap:8px;align-items:center;margin-bottom:8px"><button class="btn sm g" id="ofPrev" type="button">‹</button><b id="ofMon" style="min-width:140px;text-align:center"></b><button class="btn sm g" id="ofNext" type="button">›</button></div>
+    <div id="ofGrid" style="display:grid;grid-template-columns:repeat(7,minmax(36px,52px));gap:4px"></div>
+    <div id="ofList" class="muted" style="margin-top:8px;font-size:13px"></div></section>
   <section class="card"><h2>Raporty poprawione po imporcie do Excela</h2>
-    <div class="muted" style="margin-bottom:8px">Zmiana w panelu po zaimportowaniu raportu <b>nie trafia sama do Excela</b>. Popraw te dni w Daily Logu i odhacz.</div>
+    <div class="muted" style="margin-bottom:8px">Poprawki w zatwierdzonym raporcie <b>idą same do Excela</b> w ciągu ok. 20 minut (zmieniane są tylko poprawione wiersze). Wierszy, które ktoś zmienił ręcznie w Excelu, automat nie rusza – dostaniesz o tym informację w mailu z importu.</div>
     <div id="xcBox" class="muted">Wczytuję…</div></section>
   <section class="card"><h2>Spóźnione i brakujące raporty (ostatnie 14 dni)</h2>
     <div class="muted" style="margin-bottom:8px">Spóźniony = wysłany po północy dnia, którego dotyczy. Nic nie jest wysyłane – tylko lista do wglądu.</div>
@@ -487,6 +493,10 @@
     <div id="xwBox" style="overflow-x:auto"></div></section>
 </div>
 <div class="tab" id="tab-backup">
+  <section class="card" id="bkCard"><h2>Kopie zapasowe <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">tylko administrator</span></h2>
+    <div class="muted" style="margin-bottom:8px">Co niedzielę o 3:00 serwer robi kopię całego arkusza (raporty, zadania, użytkownicy, drzwi, rotacje) na Dysku Google – trzyma 12 ostatnich. Dla pewności raz w miesiącu pobierz plik i wrzuć go na SharePoint.</div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn g" id="bkNow" type="button" style="width:auto">Zrób kopię teraz</button><button class="btn p" id="bkXlsx" type="button" style="width:auto">Pobierz kopię (Excel)</button><span class="muted" id="bkInfo"></span></div>
+    <div id="bkList" class="muted" style="margin-top:8px;font-size:13px"></div></section>
   <section class="card" id="mUpCard">
     <h2>Rysunki do mapy <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">tylko administrator · pliki sheet_*.png</span></h2>
     <div class="muted" style="margin-bottom:8px">Rysunki trafiają na Twój Dysk Google (prywatnie), a panel pobiera je dopiero po zalogowaniu.</div>
@@ -822,7 +832,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     renderPhotos(); renderDayExtras(reps);
     try{ renderNormWarn(); }catch(e){ console.error(e); }
     try{ renderAlerts(); }catch(e){ console.error(e); }
-    if(curTab==="rot"){ try{ renderRot(); }catch(e){ console.error(e); } } if(curTab==="hist") renderHist(); if(curTab==="tasks") renderTasks(); if(curTab==="week"){ renderWeekView(); try{ renderEta(); }catch(e){ console.log(e); } } if(curTab==="doors") renderDoors(); if(curTab==="gal") renderGal(); if(curTab==="hr") renderHr(); if(curTab==="map") renderMap(); if(curTab==="ctl"){ try{ renderCtl(); }catch(e){ console.error(e); } }
+    if(curTab==="rot"){ try{ renderRot(); }catch(e){ console.error(e); } } if(curTab==="hist") renderHist(); if(curTab==="tasks") renderTasks(); if(curTab==="week"){ renderWeekView(); try{ renderEta(); }catch(e){ console.log(e); } } if(curTab==="doors") renderDoors(); if(curTab==="gal") renderGal(); if(curTab==="hr") renderHr(); if(curTab==="map") renderMap(); if(curTab==="ctl"){ try{ renderCtl(); }catch(e){ console.error(e); } } if(curTab==="backup" && !BK){ BK=[]; bkLoad(); }
   }
   function renderDayExtras(reps){
     var mt=$("matTbl"); mt.innerHTML=""; var h=el("tr"); h.appendChild(el("th",null,"Materiały do zamówienia")); h.appendChild(el("th",null,"Team")); mt.appendChild(h);
@@ -1104,7 +1114,8 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
   var MGMT_TASK={"Foreman":["T-SUP",""],"Site Administrator":["T-ADM","toolbox talk/cards/administration onsite"],"Project Manager":["T-ADM","Project management"]};
   function fullDayOf(d){ return new Date(d+"T12:00:00").getDay()===0 ? 8 : 12; }
   function dayRots(reps){ var c={}; reps.forEach(function(r){ var m=String(r.group||"").match(/ ([AB])$/); if(m) c[m[1]]=(c[m[1]]||0)+1; }); var k=Object.keys(c); return k.length?k:[st.rot||"B"]; }
-  function closeCheck(){ var D=$("day").value; if(!D) return; $("closeDay").textContent=dmy(D);
+  function closeCheck(){ var D=$("day").value; if(!D) return; $("closeDay").textContent=dmy(D); if(!OFF) offLoad();
+    if(isOffDay(D) && !Object.keys(st.reports).some(function(k){ var r=st.reports[k]; return r.date===D && r.status!=="deleted"; })){ window.CLOSE_LAST={day:D,out:[],off:1}; $("closeOut").innerHTML='<div style="font-weight:700;color:#1f9d55">🏖 Dzień wolny – nic do zamknięcia.</div>'; $("mgmtBox").innerHTML=""; return; }
     var reps=Object.keys(st.reports).map(function(k){ return st.reports[k]; }).filter(function(r){ return r.date===D && r.status!=="deleted"; });
     var rots=dayRots(reps), G=rosterAt(DATA.groups,D), F=fullDayOf(D), out=[];
     var exp=Object.keys(G).filter(function(g){ return g!=="Management" && / [AB]$/.test(g) && rots.indexOf(g.slice(-1))>=0 && G[g].length; });
@@ -1138,10 +1149,41 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     var mg=reps.filter(function(r){ return r.group==="Management"; });
     if(!isAdmin()){} else if(!mg.length && D<MGMT_FROM) out.push([1,"Management: do 17.12 wpisywany ręcznie w Excelu (tu nie dodajemy, żeby nie zdublować)"]); else
     out.push(mg.length? [1,"Management: dodany ("+mg.map(function(r){ return r.rows.map(function(x){ return x.emp.split(" ")[0]+" "+fmtH(x.h)+" h"; }).join(", "); }).join("; ")+")"] : [0,"Management: brak – dodaj poniżej"]);
+    window.CLOSE_LAST={day:D,out:out};
     var bad=out.filter(function(x){ return !x[0]; }).length;
     $("closeOut").innerHTML='<div style="font-weight:700;margin-bottom:6px;color:'+(bad?"#c0392b":"#1f9d55")+'">'+(bad?"⚠ Do poprawy: "+bad:"✓ Dzień gotowy do Daily Reportu")+' · rotacja '+rots.join("+")+'</div>'+out.map(function(x){ return '<div style="margin:3px 0">'+(x[0]?'<span style="color:#1f9d55">✓</span> ':'<span style="color:#c0392b">✗</span> ')+esc(x[1])+'</div>'; }).join("");
     renderMgmt(D,reps,rots,H,mg.length>0);
   }
+  // ---- v125: zamknięcie dnia jednym przyciskiem (pierwsze kliknięcie = podgląd, drugie = zatwierdzenie)
+  var closeArm=null;
+  function closeAllRun(){ var D=$("day").value, box=$("closeAllOut"), btn=$("closeAllBtn"); if(!D) return;
+    if(!st.api){ box.innerHTML='<span style="color:#c0392b">Brak połączenia z serwerem.</span>'; return; }
+    closeCheck(); var L=(window.CLOSE_LAST&&window.CLOSE_LAST.day===D)? window.CLOSE_LAST.out : [];
+    if(window.CLOSE_LAST && window.CLOSE_LAST.day===D && window.CLOSE_LAST.off){ closeArm=null; box.innerHTML=""; return; }
+    var block=L.filter(function(x){ return !x[0] && !/czeka na zatwierdzen|^Management: brak/.test(x[1]); });
+    if(block.length){ closeArm=null; btn.textContent="⚡ Zamknij dzień"; box.innerHTML='<div style="color:#c0392b;font-weight:700">Nie zamknę dnia – najpierw popraw ('+block.length+'):</div>'+block.map(function(x){ return '<div style="font-size:13px">• '+esc(x[1])+'</div>'; }).join("")+'<div class="muted" style="font-size:12px">Raporty z uwagami poprawiasz jak zwykle w kartach poniżej, potem kliknij jeszcze raz.</div>'; return; }
+    var reps=Object.keys(st.reports).map(function(k){ return st.reports[k]; }).filter(function(r){ return r.date===D && r.status==="new" && r.sid; });
+    var mgMiss=isAdmin() && D>=MGMT_FROM && !Object.keys(st.reports).some(function(k){ var r=st.reports[k]; return r.date===D && r.group==="Management" && r.status!=="deleted"; });
+    if(!reps.length && !mgMiss){ closeArm=null; btn.textContent="⚡ Zamknij dzień"; box.innerHTML='<span style="color:#1f9d55;font-weight:700">✓ Dzień '+dmy(D)+' jest już zamknięty – wszystko zatwierdzone.</span>'; return; }
+    var plan=(reps.length?"zatwierdzę: "+reps.map(function(r){ return r.group||r.who; }).join(", "):"")+(mgMiss?(reps.length?" + ":"")+"dodam i zatwierdzę management":"");
+    if(closeArm!==D){ closeArm=D; btn.textContent="⚡ Potwierdź zamknięcie "+dmy(D).slice(0,5); box.innerHTML='<div style="font-weight:700">'+dmy(D)+': '+esc(plan)+'.</div><div class="muted" style="font-size:12px">Zatwierdzone raporty pójdą do Excela. Kliknij „Potwierdź”, żeby wykonać (podgląd wygasa po 20 s).</div>';
+      setTimeout(function(){ if(closeArm===D){ closeArm=null; btn.textContent="⚡ Zamknij dzień"; } },20000); return; }
+    closeArm=null; btn.disabled=true; btn.textContent="Zamykam…";
+    var chain=Promise.resolve(), done=[];
+    if(mgMiss) chain=chain.then(function(){ return apiCall({action:"x.mgmtRun",date:D}); }).then(function(){ return sync(true); }).then(function(){
+      var ids=reps.map(function(r){ return r.sid; }); reps=Object.keys(st.reports).map(function(k){ return st.reports[k]; }).filter(function(r){ return r.date===D && r.sid && r.status==="new" && (ids.indexOf(r.sid)>=0 || r.group==="Management"); }); });
+    chain.then(function(){ return reps.reduce(function(p,r){ return p.then(function(){ return apiCall({action:"setStatus",id:r.sid,status:"ok",comment:"zamknięcie dnia"}).then(function(){ r.status="ok"; done.push(r.group||r.who); }); }); },Promise.resolve()); })
+      .then(function(){ save(); render(); box.innerHTML='<span style="color:#1f9d55;font-weight:700">✓ Zamknięto '+dmy(D)+': '+esc(done.join(", "))+'.</span>'; toast("Dzień zamknięty"); })
+      .catch(function(e){ save(); render(); box.innerHTML='<span style="color:#c0392b">✗ Przerwano: '+esc(e.message||String(e))+(done.length?' (zatwierdzone: '+esc(done.join(", "))+')':'')+'</span>'; })
+      .then(function(){ btn.disabled=false; btn.textContent="⚡ Zamknij dzień"; }); }
+  $("closeAllBtn").addEventListener("click",closeAllRun);
+  $("day").addEventListener("change",function(){ closeArm=null; $("closeAllBtn").textContent="⚡ Zamknij dzień"; $("closeAllOut").innerHTML=""; });
+  // ---- v125: kopie zapasowe
+  var BK=null;
+  function bkLoad(){ if(!st.api || !isAdmin()){ $("bkList").textContent=st.api?"Tylko administrator.":"Najpierw połącz z Google."; return; }
+    apiCall({action:"x.backupList"}).then(function(j){ BK=j.items||[]; $("bkList").innerHTML=BK.length? "Ostatnie kopie: "+BK.slice(0,5).map(function(x){ return esc(xOslo(x.at)); }).join(" · ")+(BK.length>5?" … ("+BK.length+")":"") : "Brak kopii."; }).catch(function(e){ $("bkList").textContent="✗ "+(e.message||e); }); }
+  $("bkNow").addEventListener("click",function(){ var b=this; b.disabled=true; $("bkInfo").textContent="robię kopię…"; apiCall({action:"x.backupNow"}).then(function(j){ $("bkInfo").textContent="✓ "+(j.name||"zrobione"); bkLoad(); }).catch(function(e){ $("bkInfo").textContent="✗ "+(e.message||e); }).then(function(){ b.disabled=false; }); });
+  $("bkXlsx").addEventListener("click",function(){ var b=this; b.disabled=true; $("bkInfo").textContent="pobieram…"; apiCall({action:"x.backupXlsx"}).then(function(j){ var bin=atob(j.data), u=new Uint8Array(bin.length); for(var i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); var a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([u],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})); a.download=j.name; document.body.appendChild(a); a.click(); setTimeout(function(){ a.remove(); },2000); $("bkInfo").textContent="✓ pobrano "+j.name; }).catch(function(e){ $("bkInfo").textContent="✗ "+(e.message||e); }).then(function(){ b.disabled=false; }); });
   function renderMgmt(D,reps,rots,H,has){ var box=$("mgmtBox"); box.innerHTML=""; if(has || D<MGMT_FROM || !isAdmin()) return;
     var G=rosterAt(DATA.groups,D), M=(G["Management"]||[]).filter(function(p){ var r=MGMT_ROT[p.n]; return r==="*" || rots.indexOf(r)>=0; });
     var cnt={}; Object.keys(H).forEach(function(n){ if(MGMT_ROT[n]===undefined && H[n]>0){ var k=fmtH(H[n]); cnt[k]=(cnt[k]||0)+1; } });
@@ -1503,22 +1545,40 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
   function xHtml(title,body){ return '<html><head><meta charset="utf-8"><style>body{font-family:Arial,sans-serif;font-size:11px;color:#17263a;margin:24px}h1{font-size:17px;color:#1f3a5f;margin:0 0 4px}h2{font-size:13px;color:#1f3a5f;margin:16px 0 6px}.s{color:#5e6b7c;font-size:10px}table{border-collapse:collapse;margin-top:6px}th{background:#1f3a5f;color:#fff;font-weight:bold;padding:5px 8px;border:1px solid #1f3a5f;text-align:left}td{padding:4px 8px;border:1px solid #d9dee6}td.r,th.r{text-align:right}tr.t td{background:#eef2f7;font-weight:bold}</style></head><body><h1>'+esc(title)+'</h1>'+body+'</body></html>'; }
   function xPdfGet(btn,name,html){ if(!st.api){ toast("Brak połączenia z serwerem"); return; } var t=btn.textContent; btn.disabled=true; btn.textContent="Tworzę PDF…";
     apiCall({action:"x.pdf",name:name,html:html}).then(function(j){ xDl(j.name,j.data); toast("PDF pobrany"); }).catch(function(e){ toast("Błąd: "+(e.message||e)); }).then(function(){ btn.disabled=false; btn.textContent=t; }); }
-  function renderCtl(){
+  function xStat(x){ var r=xAll().filter(function(r){ return r.sid===x.id; })[0]; return r?r.status:"ok"; }
+  // ---- v127: kalendarz dni wolnych
+  var OFF=null, OFl=false, ofM="";
+  function isOffDay(d){ return !!OFF && OFF.indexOf(d)>=0; }
+  function offLoad(cb){ if(OFF){ cb&&cb(); return; } if(OFl || !st.api) return; OFl=true; apiCall({action:"x.offGet"}).then(function(j){ OFF=j.days||[]; OFl=false; cb&&cb(); }).catch(function(e){ OFl=false; $("ofInfo").textContent="✗ "+(e.message||e); }); }
+  function offRender(){ if(!st.api){ $("ofGrid").textContent="Brak połączenia z serwerem."; return; } if(!OFF){ offLoad(offRender); return; }
+    if(!ofM) ofM=today().slice(0,7);
+    var y=+ofM.slice(0,4), m=+ofM.slice(5,7), n=new Date(y,m,0).getDate(), lead=(new Date(y,m-1,1).getDay()+6)%7, g=$("ofGrid"); g.innerHTML="";
+    $("ofMon").textContent=["styczeń","luty","marzec","kwiecień","maj","czerwiec","lipiec","sierpień","wrzesień","październik","listopad","grudzień"][m-1]+" "+y;
+    ["Pn","Wt","Śr","Cz","Pt","So","Nd"].forEach(function(x){ g.appendChild(el("div",{"class":"muted",style:"text-align:center;font-size:12px"},x)); });
+    for(var i=0;i<lead;i++) g.appendChild(el("div"));
+    for(var k=1;k<=n;k++)(function(k){ var d=ofM+"-"+("0"+k).slice(-2), on=isOffDay(d);
+      var b=el("button",{type:"button",title:on?"wolne":"dzień roboczy",style:"padding:8px 0;border-radius:8px;cursor:pointer;font-weight:700;border:"+(d===today()?"2px solid #14304f":"1px solid var(--line)")+";background:"+(on?"#f0b429":"transparent")+";color:"+(on?"#3a2a00":"inherit")},String(k));
+      b.addEventListener("click",function(){ var L=OFF.slice(), i=L.indexOf(d); if(i>=0) L.splice(i,1); else L.push(d); b.disabled=true; $("ofInfo").textContent="zapisuję…";
+        apiCall({action:"x.offSet",days:L}).then(function(j){ OFF=j.days; $("ofInfo").textContent="✓ zapisano"; offRender(); }).catch(function(e){ b.disabled=false; $("ofInfo").textContent="✗ "+(e.message||e); }); }); g.appendChild(b); })(k);
+    var nx=OFF.filter(function(d){ return d>=today(); }); $("ofList").textContent=nx.length? "Najbliższe wolne: "+nx.slice(0,12).map(function(d){ return dmy(d); }).join(", ") : "Brak zaplanowanych dni wolnych."; }
+  function ofMove(k){ if(!ofM) ofM=today().slice(0,7); var d=new Date(+ofM.slice(0,4),+ofM.slice(5,7)-1+k,1); ofM=d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2); offRender(); }
+  $("ofPrev").addEventListener("click",function(){ ofMove(-1); }); $("ofNext").addEventListener("click",function(){ ofMove(1); });
+  function renderCtl(){ offRender();
     // 2: zmienione po imporcie
     var cb=$("xcBox"); if(!st.api){ cb.textContent="Brak połączenia z serwerem."; }
     else if(!XC && !XCl){ XCl=true; apiCall({action:"x.changed"}).then(function(j){ XC=j.items||[]; XCl=false; if(curTab==="ctl") renderCtl(); }).catch(function(e){ XCl=false; cb.textContent="✗ "+(e.message||e); }); }
-    else if(XC){ cb.innerHTML=""; if(!XC.length){ cb.innerHTML='<span style="color:#1f9d55">✓ Brak – wszystkie poprawki z panelu są w Excelu.</span>'; }
+    else if(XC){ cb.innerHTML=""; if(!XC.length){ cb.innerHTML='<span style="color:#1f9d55">✓ Nic nie czeka.</span>'; }
       XC.forEach(function(x){ var r=el("div",{style:"display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--line)"});
-        r.appendChild(el("span",null,"⚠ "+dmy(x.date)+" · "+(x.group||"")+" · "+x.who+" – poprawiony "+xOslo(x.at)+" (po imporcie)"));
+        r.appendChild(el("span",null,"⚠ "+dmy(x.date)+" · "+(x.group||"")+" · "+x.who+" – poprawiony "+xOslo(x.at)+" · "+(xStat(x)==="ok"?"czeka na wysyłkę do Excela":"czeka – najpierw zatwierdź raport")));
         var b1=el("button",{"class":"btn sm g",type:"button"},"Pokaż dzień"); b1.addEventListener("click",function(){ $("day").value=x.date; $("day").dispatchEvent(new Event("change")); $("tabs").children[0].click(); });
-        var b2=el("button",{"class":"btn sm",type:"button"},"✓ Poprawione w Excelu"); b2.addEventListener("click",function(){ b2.disabled=true; apiCall({action:"x.changedDone",id:x.id}).then(function(){ XC=XC.filter(function(y){ return y.id!==x.id; }); renderCtl(); }).catch(function(e){ b2.disabled=false; toast(e.message||e); }); });
+        var b2=el("button",{"class":"btn sm",type:"button"},"Nie wysyłaj – poprawię ręcznie"); b2.addEventListener("click",function(){ b2.disabled=true; apiCall({action:"x.changedDone",id:x.id}).then(function(){ XC=XC.filter(function(y){ return y.id!==x.id; }); renderCtl(); }).catch(function(e){ b2.disabled=false; toast(e.message||e); }); });
         r.appendChild(b1); r.appendChild(b2); cb.appendChild(r); }); }
     // 6: spóźnione
     var today=new Date().toISOString().slice(0,10), from=addDays(today,-13), late=[];
     xAll().filter(function(r){ return r.date>=from && r.group!=="Management" && r.at; }).forEach(function(r){ var rec=xOslo(r.at); if(rec && rec.slice(0,10)>r.date){ var hrs=Math.round((new Date(r.at)-new Date(r.date+"T23:59:00+01:00"))/36e5); late.push([r.date,r.group||r.who,r.who,rec,hrs]); } });
     late.sort(function(a,b){ return a[0]<b[0]?1:-1; });
     var oNow=xOslo(new Date().toISOString()), oDay=oNow.slice(0,10), oH=parseInt(oNow.slice(11,13),10), miss=[];
-    if(oH>=21){ var reps=xAll().filter(function(r){ return r.date===oDay; }); if(!reps.some(function(r){ return /^Cała ekipa/.test(r.group||""); })) Object.keys(GROUPS).filter(function(g){ return / [AB]$/.test(g) && g.slice(-1)===st.rot && GROUPS[g].length; }).forEach(function(g){ if(!reps.some(function(r){ return r.group===g; })) miss.push(g); }); }
+    if(oH>=21 && !isOffDay(oDay)){ var reps=xAll().filter(function(r){ return r.date===oDay; }); if(!reps.some(function(r){ return /^Cała ekipa/.test(r.group||""); })) Object.keys(GROUPS).filter(function(g){ return / [AB]$/.test(g) && g.slice(-1)===st.rot && GROUPS[g].length; }).forEach(function(g){ if(!reps.some(function(r){ return r.group===g; })) miss.push(g); }); }
     $("xlBox").innerHTML=(miss.length?'<div style="color:#c0392b;font-weight:700;margin-bottom:6px">Dziś ('+dmy(oDay)+', po 21:00) brak raportu: '+esc(miss.join(", "))+'</div>':'')+
       (late.length?'<table><tr><th>Dzień</th><th>Team</th><th>TL</th><th>Wysłany (czas NO)</th><th>Spóźnienie</th></tr>'+late.map(function(x){ return "<tr><td>"+dmy(x[0])+"</td><td>"+esc(x[1])+"</td><td>"+esc(x[2])+"</td><td>"+esc(x[3])+"</td><td><b>"+(x[4]>=24?Math.floor(x[4]/24)+" d "+(x[4]%24)+" h":x[4]+" h")+"</b></td></tr>"; }).join("")+"</table>":'<span style="color:#1f9d55">✓ Wszystkie raporty z ostatnich 14 dni wysłane w dniu pracy.</span>');
     // 5: powiadomienia TL
