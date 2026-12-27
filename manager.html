@@ -173,6 +173,7 @@
 </nav>
 <main>
 <div class="tab on" id="tab-day">
+  <a id="crewLink" class="btn p" href="./index.html" style="display:none;text-decoration:none;margin-bottom:12px">📝 Raport dzienny za całą załogę</a>
   <div id="alrtBox"></div>
   <section class="card" id="closeCard"><h2>Zamknięcie dnia <span class="muted" id="closeDay" style="text-transform:none;letter-spacing:0;font-weight:400"></span></h2>
     <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="closeBtn" type="button" style="width:auto">✔ Sprawdź dzień</button><span class="muted" style="font-size:12px">teamy · obecność · godziny · projekty · T-LEA</span></div>
@@ -767,7 +768,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     var unknown=rep.rows.filter(function(r){ return !task(r.task); }).map(function(r){return r.task;});
     if(unknown.length) w.push("Nieznane Task ID: "+Array.from(new Set(unknown)).join(", "));
     // T-LEA / T-SUP tylko dla Team Leadera (T-SUP: management)
-    var posOf={}; (GROUPS[rep.group]||[]).forEach(function(p){ posOf[p.n]=p.p||""; });
+    var posOf={}; (/^Cała ekipa/.test(rep.group||"")? [].concat.apply([],Object.keys(GROUPS).map(function(g){ return GROUPS[g]; })) : (GROUPS[rep.group]||[])).forEach(function(p){ posOf[p.n]=p.p||""; });
     var lea={}; rep.rows.forEach(function(r){ var t=String(r.task||"").toUpperCase(); if((t==="T-LEA"||t==="T-SUP") && r.act!=="Toolbox talk" && !/^Team Leader/i.test(posOf[r.emp]||"") && rep.group!=="Management") lea[r.emp+" ("+t+")"]=1; });
     if(Object.keys(lea).length) w.push("⚠ T-LEA/T-SUP u osoby, która nie jest TL: "+Object.keys(lea).join(", ")+" – przepisz na zadanie, przy którym pracowali");
     return w;
@@ -780,6 +781,8 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     // board
     var b=$("board"); b.innerHTML="";
     var groups=Object.keys(GROUPS).filter(function(g){ return g==="Management" ? false : / (A|B)$/.test(g) ? g.slice(-1)===st.rot : true; });
+    var fullG=reps.filter(function(r){ return /^Cała ekipa/.test(r.group||""); })[0]; if(fullG) groups=[fullG.group];   // jeden raport za całą załogę
+    $("crewLink").style.display=(st.api && /Ogrodnik/i.test(st.api.name||"") && today()<="2026-12-31")?"inline-block":"none";
     $("boardTitle").textContent="Status teamów · rotacja "+st.rot;
     groups.forEach(function(g){
       var rs=reps.filter(function(r){return r.group===g;});
@@ -1105,6 +1108,9 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     var reps=Object.keys(st.reports).map(function(k){ return st.reports[k]; }).filter(function(r){ return r.date===D && r.status!=="deleted"; });
     var rots=dayRots(reps), G=rosterAt(DATA.groups,D), F=fullDayOf(D), out=[];
     var exp=Object.keys(G).filter(function(g){ return g!=="Management" && / [AB]$/.test(g) && rots.indexOf(g.slice(-1))>=0 && G[g].length; });
+    var fullR=reps.filter(function(r){ return /^Cała ekipa/.test(r.group||""); });   // jeden raport za całą załogę zamiast raportów teamów
+    if(fullR.length){ var fg=fullR[0].group, fn={}; fullR.forEach(function(r){ r.rows.forEach(function(x){ fn[x.emp]=1; }); Object.keys(r.abs||{}).forEach(function(n){ fn[n]=1; }); });
+      exp=[fg]; G[fg]=Object.keys(fn).map(function(n){ return {n:n,p:personRole(n)}; }); }
     exp.forEach(function(g){ var rs=reps.filter(function(r){ return r.group===g; });
       if(!rs.length) out.push([0,g+": brak raportu"]); else if(rs.some(function(r){ return r.status==="fix"; })) out.push([0,g+": raport do poprawy"]); else if(!rs.every(function(r){ return r.status==="ok"; })) out.push([0,g+": raport czeka na zatwierdzenie"]); else out.push([1,g+": zatwierdzony"]); });
     var H={}, ABS={}, SH={}, pos={}; Object.keys(G).forEach(function(g){ G[g].forEach(function(p){ pos[p.n]=p.p||""; }); });
@@ -1489,6 +1495,9 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
   function xAll(){ return Object.keys(st.reports).map(function(k){ return st.reports[k]; }).filter(function(r){ return r.status!=="deleted"; }); }
   function xOslo(iso){ var d=new Date(iso); if(isNaN(d)) return ""; return new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Oslo",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}).format(d).replace(",",""); }
   function xProj(x){ var t=task(x.task); return String(x.proj||(t&&t.proj)||"—"); }
+  function xMain(r){ var H={}, M={}; r.rows.forEach(function(x){ if(!x.task || /toolbox/i.test(x.act||"")) return; var o=H[x.emp]=H[x.emp]||{}; o[x.task]=(o[x.task]||0)+x.h; });
+    Object.keys(H).forEach(function(n){ M[n]=Object.keys(H[n]).sort(function(a,b){ return H[n][b]-H[n][a]; })[0]; }); return M; }
+  function xRowsOf(r){ var M=xMain(r); return r.rows.map(function(x){ var m=M[x.emp]; if(!/toolbox/i.test(x.act||"") || !m || m===x.task) return x; var c=Object.assign({},x); c.task=m; var w=r.rows.filter(function(y){ return y.emp===x.emp && y.task===m && !/toolbox/i.test(y.act||""); })[0]; c.proj=w?w.proj:""; return c; }); }
   function xIsExtra(t){ return t && (/^0+$/.test(String(t.proj||"")) || /EXTRA JOB/i.test(String(t.name||""))); }
   function xDl(name,b64){ var bin=atob(b64), u=new Uint8Array(bin.length); for(var i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); var a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([u],{type:"application/pdf"})); a.download=name; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },2000); }
   function xHtml(title,body){ return '<html><head><meta charset="utf-8"><style>body{font-family:Arial,sans-serif;font-size:11px;color:#17263a;margin:24px}h1{font-size:17px;color:#1f3a5f;margin:0 0 4px}h2{font-size:13px;color:#1f3a5f;margin:16px 0 6px}.s{color:#5e6b7c;font-size:10px}table{border-collapse:collapse;margin-top:6px}th{background:#1f3a5f;color:#fff;font-weight:bold;padding:5px 8px;border:1px solid #1f3a5f;text-align:left}td{padding:4px 8px;border:1px solid #d9dee6}td.r,th.r{text-align:right}tr.t td{background:#eef2f7;font-weight:bold}</style></head><body><h1>'+esc(title)+'</h1>'+body+'</body></html>'; }
@@ -1509,7 +1518,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     xAll().filter(function(r){ return r.date>=from && r.group!=="Management" && r.at; }).forEach(function(r){ var rec=xOslo(r.at); if(rec && rec.slice(0,10)>r.date){ var hrs=Math.round((new Date(r.at)-new Date(r.date+"T23:59:00+01:00"))/36e5); late.push([r.date,r.group||r.who,r.who,rec,hrs]); } });
     late.sort(function(a,b){ return a[0]<b[0]?1:-1; });
     var oNow=xOslo(new Date().toISOString()), oDay=oNow.slice(0,10), oH=parseInt(oNow.slice(11,13),10), miss=[];
-    if(oH>=21){ var reps=xAll().filter(function(r){ return r.date===oDay; }); Object.keys(GROUPS).filter(function(g){ return / [AB]$/.test(g) && g.slice(-1)===st.rot && GROUPS[g].length; }).forEach(function(g){ if(!reps.some(function(r){ return r.group===g; })) miss.push(g); }); }
+    if(oH>=21){ var reps=xAll().filter(function(r){ return r.date===oDay; }); if(!reps.some(function(r){ return /^Cała ekipa/.test(r.group||""); })) Object.keys(GROUPS).filter(function(g){ return / [AB]$/.test(g) && g.slice(-1)===st.rot && GROUPS[g].length; }).forEach(function(g){ if(!reps.some(function(r){ return r.group===g; })) miss.push(g); }); }
     $("xlBox").innerHTML=(miss.length?'<div style="color:#c0392b;font-weight:700;margin-bottom:6px">Dziś ('+dmy(oDay)+', po 21:00) brak raportu: '+esc(miss.join(", "))+'</div>':'')+
       (late.length?'<table><tr><th>Dzień</th><th>Team</th><th>TL</th><th>Wysłany (czas NO)</th><th>Spóźnienie</th></tr>'+late.map(function(x){ return "<tr><td>"+dmy(x[0])+"</td><td>"+esc(x[1])+"</td><td>"+esc(x[2])+"</td><td>"+esc(x[3])+"</td><td><b>"+(x[4]>=24?Math.floor(x[4]/24)+" d "+(x[4]%24)+" h":x[4]+" h")+"</b></td></tr>"; }).join("")+"</table>":'<span style="color:#1f9d55">✓ Wszystkie raporty z ostatnich 14 dni wysłane w dniu pracy.</span>');
     // 5: powiadomienia TL
@@ -1525,7 +1534,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
   // 7: extra job
   function xjTasks(){ return (TASKS||[]).filter(xIsExtra); }
   function xjData(){ var id=$("xjTask").value, f=$("xjFrom").value, t=$("xjTo").value, P={}, D={}, Q={};
-    xAll().filter(function(r){ return r.status!=="fix" && r.date>=f && r.date<=t; }).forEach(function(r){ r.rows.forEach(function(x){ if(x.task!==id) return; (P[x.emp]=P[x.emp]||{})[r.date]=((P[x.emp]||{})[r.date]||0)+x.h; D[r.date]=1; }); (r.qty||[]).forEach(function(m){ if(m.task===id){ Q[r.date]=(Q[r.date]||0)+m.q; D[r.date]=1; } }); });
+    xAll().filter(function(r){ return r.status!=="fix" && r.date>=f && r.date<=t; }).forEach(function(r){ xRowsOf(r).forEach(function(x){ if(x.task!==id) return; (P[x.emp]=P[x.emp]||{})[r.date]=((P[x.emp]||{})[r.date]||0)+x.h; D[r.date]=1; }); (r.qty||[]).forEach(function(m){ if(m.task===id){ Q[r.date]=(Q[r.date]||0)+m.q; D[r.date]=1; } }); });
     return {P:P,D:Object.keys(D).sort(),Q:Q}; }
   function xjRender(){ var sel=$("xjTask"), L=xjTasks(), cur=sel.value;
     if(sel.options.length!==L.length){ sel.innerHTML=""; L.forEach(function(t){ sel.appendChild(el("option",{value:t.id},t.id+" · "+t.name)); }); if(cur) sel.value=cur; }
@@ -1550,7 +1559,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
   function xwWeek(){ var d=$("xwDay").value||new Date().toISOString().slice(0,10), dt=new Date(d+"T12:00:00"), wd=(dt.getDay()+6)%7, mon=addDays(d,-wd), days=[]; for(var i=0;i<7;i++) days.push(addDays(mon,i)); return days; }
   function xwData(){ var days=xwWeek(), mg=$("xwMg").checked, PR={}, PPL={}, TQ={}, TP={}, TH={}, XJ={};
     xAll().filter(function(r){ return r.status!=="fix" && days.indexOf(r.date)>=0 && (mg || r.group!=="Management"); }).forEach(function(r){
-      r.rows.forEach(function(x){ if(x.task==="T-ABS") return; var p=xProj(x); (PR[p]=PR[p]||{})[r.date]=(PR[p][r.date]||0)+x.h; (PPL[r.date]=PPL[r.date]||{})[x.emp]=1;
+      xRowsOf(r).forEach(function(x){ if(x.task==="T-ABS") return; var p=xProj(x); (PR[p]=PR[p]||{})[r.date]=(PR[p][r.date]||0)+x.h; (PPL[r.date]=PPL[r.date]||{})[x.emp]=1;
         if(x.task && !/^T-(LEA|SUP|ADM|LOG|TRV|ABS|FW)$/.test(x.task) && x.task!=="REQ"){ TH[x.task]=(TH[x.task]||0)+x.h; var v=parseFloat(String(x.pct||"").replace(",",".")); if(!isNaN(v)) TP[x.task]=Math.max(TP[x.task]||0,v); }
         if(xIsExtra(task(x.task))) XJ[x.task]=(XJ[x.task]||0)+x.h; });
       (r.qty||[]).forEach(function(m){ TQ[m.task]=(TQ[m.task]||0)+m.q; }); });

@@ -226,6 +226,14 @@
     </div>
   </section>
 
+  <section class="card" id="crewCard" style="display:none;box-shadow:0 0 0 2px var(--sea)">
+    <h2>Załoga na platformie <span id="crewCnt" class="badge">0</span></h2>
+    <div class="taskinfo" id="crewInfo" style="margin:-4px 0 6px"></div>
+    <button class="btn ghost" id="crewEdit" type="button">Wybierz ludzi</button>
+    <div id="crewPick" style="display:none;margin-top:8px"></div>
+    <button class="btn primary" id="crewDone" type="button" style="display:none;margin-top:12px">Zapisz załogę</button>
+  </section>
+
   <section class="card" id="issCard">
     <div class="row" style="gap:8px"><button class="btn" id="issOpen" type="button" style="background:#c0392b;color:#fff">⚠ Zgłoś problem</button><button class="btn ghost" id="issMine" type="button">Moje zgłoszenia</button></div>
     <div id="issForm" style="display:none;margin-top:10px">
@@ -277,6 +285,7 @@
     <div class="chips" id="people"></div>
     <div style="display:flex;justify-content:space-between">
       <button class="linkbtn" id="allBtn" type="button">Zaznacz wszystkich</button>
+      <button class="linkbtn" id="noHBtn" type="button" style="display:none">Zaznacz bez godzin</button>
       <button class="linkbtn" id="moreBtn" type="button">+ ludzie z innej grupy</button>
     </div>
     <div class="chips" id="others" style="display:none;margin-top:6px"></div>
@@ -452,7 +461,7 @@
   var QUICK_HOURS = [12, 10, 7, 5, 4.5, 4, 2.5, 1];
 
   var APP_VERSION = "11.12.2026 13:09";
-  var BUILD_V = 124;   // = version.json na serwerze; wyższa liczba tam = TL musi zaktualizować aplikację
+  var BUILD_V = 126;   // = version.json na serwerze; wyższa liczba tam = TL musi zaktualizować aplikację
   var BUILD_TS = 1797759251129;   // kiedy lista zadań w pliku była aktualna – starsza lista z linku jest ignorowana
   var DATA = JSON.parse(document.getElementById("app-data").textContent);
   var ROSTER_PLAN=[{"from": "2027-01-03", "note": "Krygier i Michalik -> rotacja A (Team 2 A)", "move": [["Krygier Marek", "Team 2 A", "Joiner"], ["Michalik Zbigniew", "Team 2 A", "Joiner"]]}, {"from": "2027-01-18", "note": "Bartosinski Robert - TL 1 B, ekipa Mosonia wraca z Team 3 B, dochodza Seligowski i Szczurek", "move": [["Bartosinski Robert", "Team 1 B", "Team Leader 1"], ["Umecki Wojciech", "Team 1 B", null], ["Kozaczków Marcel", "Team 1 B", null], ["Kotaś Igor", "Team 1 B", null], ["Januszek Łukasz", "Team 1 B", null], ["Czapiewski Patryk", "Team 1 B", null], ["Łączyński Krzysztof", "Team 1 B", null], ["Kocoł Marcin", "Team 1 B", null], ["Bryk Wojciech", "Team 1 B", null], ["Giese Rafał", "Team 1 B", null], ["Licbarski Czesław", "Team 1 B", null], ["Janowicz Stanisław", "Team 1 B", null], ["Jahnke Kamil", "Team 1 B", null], ["Seligowski Mariusz", "Team 1 B", "Joiner"], ["Szczurek Filip", "Team 1 B", "Insulation/Logistics"]]}];
@@ -472,6 +481,7 @@
   // ---- połączenie z Google (link konfiguracyjny od PM: #cfg=...) ----
   var API = null;
   try{ API = JSON.parse(localStorage.getItem("seavia-api")||"null"); }catch(e){}
+  if(!API) try{ var _mg=JSON.parse(localStorage.getItem("seavia-manager-v1")||"null"); if(_mg&&_mg.api&&_mg.api.u) API={u:_mg.api.u}; }catch(e){}
   function applyCfg(str){
     var m=String(str||"").match(/[#&]cfg=([^&\s]*)/);
     if(!m) return false;
@@ -714,7 +724,7 @@
   if(OLD_LINK){ var _ol=OLD_LINK; OLD_LINK=""; setTimeout(function(){ toast("Link z zadaniami z "+_ol+" jest starszy niż aplikacja – zostaje aktualna lista"); },600); }
   rep.value = state.reporter || "";
   $("date").value = state.date || today();
-  grp.value = state.group || guessGroup(rep.value) || Object.keys(GROUPS)[0];
+  grp.value = (GROUPS[state.group]?state.group:"") || guessGroup(rep.value) || Object.keys(GROUPS)[0];
 
   function guessGroup(name){ for(var g in GROUPS) for(var i=0;i<GROUPS[g].length;i++) if(GROUPS[g][i].n===name) return g; return ""; }
 
@@ -934,23 +944,22 @@
 
   // ---------- Team Leader -> T-LEA automatycznie ----------
   var TL_TASK="T-LEA", TL_DETAILS="Transport/logistics/Team Leader";
-  function autoTL(){
-    if(!tla.checked) return null;
+  function autoTLs(){
+    if(!tla.checked) return [];
     var tl=(GROUPS[grp.value]||[]).filter(function(p){ return /^Team Leader/i.test(p.p); }).map(function(p){ return p.n; });
-    if(!tl.length) return null;
-    var name=tl[0];
-    var inEntries=state.entries.some(function(e){ return e.people.indexOf(name)>=0; });
-    if(inEntries) return null;
+    if(!crewMode()) tl=tl.slice(0,1);
+    tl=tl.filter(function(name){ return !state.entries.some(function(e){ return e.people.indexOf(name)>=0; }); });
+    if(!tl.length) return [];
     // godziny: najczęstsza dzienna suma w ekipie
     var per={}; state.entries.forEach(function(e){ e.people.forEach(function(n){ per[n]=(per[n]||0)+e.hours; }); });
     var cnt={}, best=null; Object.keys(per).forEach(function(n){ var k=per[n]; cnt[k]=(cnt[k]||0)+1; if(best===null || cnt[k]>cnt[best] || (cnt[k]===cnt[best] && k>best)) best=k; });
-    if(best===null) return null;
+    if(best===null) return [];
     // projekt: największa liczba roboczogodzin ekipy
     var ph={}, order=[];
     state.entries.forEach(function(e){ var t=taskById(e.task); var pr=t&&t.proj; if(!pr || e.task===TL_TASK) return; if(ph[pr]===undefined){ ph[pr]=0; order.push(pr); } ph[pr]+=e.hours*e.people.length; });
     var proj=null; order.forEach(function(pr){ if(proj===null || ph[pr]>ph[proj]) proj=pr; });
     var tlTask=taskById(TL_TASK);
-    return { name:name, hours:Number(best), proj: proj || (tlTask&&tlTask.proj) || "" };
+    return tl.map(function(name){ return { name:name, hours:Number(best), proj: proj || (tlTask&&tlTask.proj) || "" }; });
   }
 
   // toolbox -> zadanie z największą liczbą godzin danej osoby
@@ -986,23 +995,53 @@
   // ekipa do wyboru – bez Team Leadera, gdy jest dodawany automatycznie
   function crew(){
     var all=GROUPS[grp.value]||[];
-    if(!tla.checked) return all;
+    if(!tla.checked || crewMode()) return all;
     return all.filter(function(p){ return !/^Team Leader/i.test(p.p) || state.entries.some(function(e){ return e.people.indexOf(p.n)>=0; }); });
   }
   function renderPeople(){
     var box=$("people"); box.innerHTML="";
-    crew().forEach(function(p){ box.appendChild(chip(p)); });
+    var _t=""; crew().forEach(function(p){ if(p.t && p.t!==_t){ _t=p.t; box.appendChild(el("div",{style:"width:100%;font-size:12px;color:var(--muted);margin-top:4px;font-weight:700"},_t)); } box.appendChild(chip(p)); });
+    $("noHBtn").style.display=crewMode()?"":"none";
     var ob=$("others"); ob.innerHTML="";
     Object.keys(GROUPS).forEach(function(g){
-      if(g===grp.value) return;
+      if(g===grp.value || (crewMode() && (g==="Management" || !GROUPS[g].length))) return;
       ob.appendChild(el("div",{style:"width:100%;font-size:12px;color:var(--muted);margin-top:6px;font-weight:700"},g));
       GROUPS[g].forEach(function(p){ ob.appendChild(chip(p)); });
     });
     $("selCount").textContent=selected.length;
   }
   $("moreBtn").addEventListener("click",function(){ var o=$("others"); var show=o.style.display==="none"; o.style.display=show?"flex":"none"; this.textContent= show?"− ukryj inne grupy":"+ ludzie z innej grupy"; });
+  $("noHBtn").addEventListener("click",function(){ selected=crewNoTL().map(function(p){ return p.n; }).filter(function(n){ return !(hoursSoFar(n)>0) && !(state.absent||{})[n]; }); renderPeople(); });
+  function crewNoTL(){ return (crewMode()&&tla.checked)? crew().filter(function(p){ return !/^Team Leader/i.test(p.p); }) : crew(); }   // TL dostają T-LEA automatycznie – nie zaznaczamy ich hurtem
+
+  // ---------- jeden raport za całą załogę (Przemek, 27–30.12) ----------
+  var CREW_G="Cała ekipa A", CREW_WHO=["Ogrodnik Przemysław","Przemysław Ogrodnik"], CREW_FROM="2026-12-27", CREW_TO="2026-12-31";   // 31.12 = jeszcze można dosłać raport z 30.12
+  function crewMode(){ if(!SESSION || CREW_WHO.indexOf(SESSION.name)<0) return false; var d=rosterToday(); return d>=CREW_FROM && d<=CREW_TO; }
+  function crewBase(){ var g=rosterAt(DATA.groups, rosterToday()), o={}; Object.keys(g).forEach(function(k){ if(k!=="Management" && g[k].length) o[k]=g[k]; }); return o; }
+  function crewApply(){
+    var on=crewMode(); $("crewCard").style.display=on?"block":"none"; grp.disabled=on; if(!on) return false;
+    state.crew=state.crew||[]; var b=crewBase(), L=[], o={}; o[CREW_G]=L;
+    Object.keys(b).forEach(function(k){ o[k]=b[k].filter(function(p){ if(state.crew.indexOf(p.n)<0) return true; L.push({n:p.n,p:p.p,t:k}); return false; }); });
+    GROUPS=o; grp.innerHTML=""; grp.appendChild(el("option",{value:CREW_G},CREW_G)); grp.value=CREW_G; state.group=CREW_G;
+    $("crewCnt").textContent=L.length; $("crewEdit").textContent=L.length?"Zmień załogę":"Wybierz ludzi";
+    $("crewInfo").textContent=L.length? "Załoga: "+L.length+" + Ty = "+(L.length+1)+" osób. Lista zostaje na kolejne dni." : "Zaznacz raz, kto jest teraz na platformie. Lista zostanie na kolejne dni.";
+    $("crewInfo").appendChild(el("div",{style:"margin-top:4px"},"Siebie nie wpisuj – Twoje godziny idą osobno jako Management."));
+    return true;
+  }
+  function crewPick(){ var box=$("crewPick"), b=crewBase(); box.innerHTML="";
+    Object.keys(b).sort(function(x,y){ return x.slice(-1)===y.slice(-1)? (x<y?-1:1) : (x.slice(-1)<y.slice(-1)?-1:1); }).forEach(function(k){
+      var h=el("div",{style:"display:flex;justify-content:space-between;align-items:center;margin-top:10px"}); h.appendChild(el("b",null,k));
+      var all=el("button",{"class":"linkbtn",type:"button"},"cały team"); h.appendChild(all); box.appendChild(h);
+      var ch=el("div",{"class":"chips"}); box.appendChild(ch);
+      b[k].forEach(function(p){ var c=el("div",{"class":"chip"+(state.crew.indexOf(p.n)>=0?" on":""),role:"button"},p.n); c.appendChild(el("small",null,p.p));
+        c.addEventListener("click",function(){ var i=state.crew.indexOf(p.n); if(i>=0) state.crew.splice(i,1); else state.crew.push(p.n); c.classList.toggle("on"); $("crewCnt").textContent=state.crew.length; save(); }); ch.appendChild(c); });
+      all.addEventListener("click",function(){ var full=b[k].every(function(p){ return state.crew.indexOf(p.n)>=0; }); b[k].forEach(function(p){ var i=state.crew.indexOf(p.n); if(full){ if(i>=0) state.crew.splice(i,1); } else if(i<0) state.crew.push(p.n); }); save(); crewPick(); $("crewCnt").textContent=state.crew.length; });
+    }); }
+  $("crewEdit").addEventListener("click",function(){ crewPick(); $("crewPick").style.display="block"; $("crewDone").style.display=""; this.style.display="none"; });
+  $("crewDone").addEventListener("click",function(){ $("crewPick").style.display="none"; this.style.display="none"; $("crewEdit").style.display=""; crewApply(); selected=selected.filter(function(n){ return state.crew.indexOf(n)>=0; }); save(); renderEntries(); toast("Załoga zapisana: "+state.crew.length+" osób + Ty"); $("crewCard").scrollIntoView({block:"start"}); });
+
   $("allBtn").addEventListener("click",function(){
-    var names=crew().map(function(p){return p.n;});
+    var names=crewNoTL().map(function(p){return p.n;});
     var all=names.every(function(n){return selected.indexOf(n)>=0;});
     if(all) selected=selected.filter(function(n){return names.indexOf(n)<0;});
     else names.forEach(function(n){ if(selected.indexOf(n)<0) selected.push(n); });
@@ -1105,8 +1144,7 @@
       act.appendChild(b1); act.appendChild(b2); d.appendChild(act);
       box.appendChild(d);
     });
-    var a=autoTL();
-    if(a){
+    autoTLs().forEach(function(a){
       var d=el("div",{"class":"entry",style:"border-style:dashed;background:#f8fafc"});
       var top=el("div",{"class":"top"}), left=el("div");
       left.appendChild(el("span",{"class":"id"},TL_TASK)); left.appendChild(document.createTextNode(" Team Leader (automatycznie)"));
@@ -1116,7 +1154,7 @@
       d.appendChild(el("div",{"class":"ppl"},a.name));
       d.appendChild(el("div",{"class":"meta"},"Żeby wpisać inaczej – dodaj Team Leadera ręcznie albo wyłącz to w kroku 1."));
       box.appendChild(d);
-    }
+    });
     renderSummary(); renderToday(); renderPeople(); renderAbsent(); renderRepeat();
   }
   // ---------- nieobecni ----------
@@ -1173,7 +1211,7 @@
   function perPerson(){
     var m={};
     state.entries.forEach(function(e){ e.people.forEach(function(n){ m[n]=(m[n]||0)+e.hours; }); });
-    var a=autoTL(); if(a) m[a.name]=(m[a.name]||0)+a.hours;
+    autoTLs().forEach(function(a){ m[a.name]=(m[a.name]||0)+a.hours; });
     return m;
   }
   function renderSummary(){
@@ -1197,7 +1235,7 @@
     lines.push("#SEAVIA-LOG;v1;"+who+";"+date);
     lines.push("# Raport "+date+" · "+who+" · "+Object.keys(m).length+" os. · "+fmtH(total)+" h");
     if(tbd.checked) lines.push("# Toolbox talk: "+Object.keys(m).length+" × 0,5 h (wliczone w godziny)");
-    var AA=autoTL(); if(AA) lines.push("# "+TL_TASK+" Team Leader: "+AA.name+" · "+fmtH(AA.hours)+" h · projekt "+AA.proj);
+    autoTLs().forEach(function(AA){ lines.push("# "+TL_TASK+" Team Leader: "+AA.name+" · "+fmtH(AA.hours)+" h · projekt "+AA.proj); });
     state.entries.forEach(function(e){
       var t=taskById(e.task);
       lines.push("# "+e.task+(t?" "+tName(t):"")+": "+e.people.length+" × "+fmtH(e.hours)+" h"+(e.status?" · "+e.status:"")+(e.pct!==""?" · "+e.pct+"%":"")+((e.qty!==""&&e.qty!=null&&t&&t.unit)?" · zrobione "+fmtQ(qShow(t,e.qty))+" "+uShow(t):"")+(e.photos&&e.photos.length?" · zdjęcia: "+e.photos.length:""));
@@ -1206,7 +1244,7 @@
     var shortTxt=function(n){ return SN[n]||""; };
     var note=function(e){ var tx=taskById(e.task), xj=tx&&(/^0+$/.test(String(tx.proj||""))||/EXTRA JOB/i.test(String(tx.name||"")))&&!/EXTRA JOB/i.test(e.notes||""); return clean([xj?"EXTRA JOB":"", e.notes, (e.photos&&e.photos.length? "Zdjęcia: "+e.photos.length : "")].filter(Boolean).join(" ")); };
     // toolbox: 0,5 h odejmowane od najdłuższego wpisu w zadaniu z największą liczbą godzin danej osoby
-    var tt = tbd.checked ? toolboxTasks() : {}, cut={}, A=autoTL();
+    var tt = tbd.checked ? toolboxTasks() : {}, cut={}, AT=autoTLs();
     Object.keys(tt).forEach(function(n){
       var best=-1;
       state.entries.forEach(function(e,i){ if(e.task===tt[n] && e.people.indexOf(n)>=0 && (best<0 || e.hours>state.entries[best].hours)) best=i; });
@@ -1221,11 +1259,11 @@
       });
     });
     Object.keys(tt).forEach(function(n){ lines.push([date,n,tt[n],TOOLBOX_H,"Toolbox talk","","","",""].join(";")); });
-    if(A){
+    AT.forEach(function(A){
       var th = A.hours - (tbd.checked ? TOOLBOX_H : 0);
       if(th>0) lines.push([date,A.name,TL_TASK,Math.round(th*100)/100,"",TL_DETAILS,"","","",A.proj].join(";"));
       if(tbd.checked) lines.push([date,A.name,TL_TASK,TOOLBOX_H,"Toolbox talk","","","","",A.proj].join(";"));
-    }
+    });
     var qsum={}, qord=[];
     state.entries.forEach(function(e){ var t=taskById(e.task); if(t&&t.unit&&e.qty!==""&&e.qty!=null){ if(!(e.task in qsum)){ qsum[e.task]=0; qord.push(e.task); } qsum[e.task]+=Number(e.qty)||0; } });
     qord.forEach(function(k){ lines.push("#QTY;"+k+";"+(Math.round(qsum[k]*100)/100)+";"+clean(taskById(k).unit)); });
@@ -1285,6 +1323,7 @@
   });
   function hardBlocks(){ var out=[], m=perPerson();
     if(UPD_NEED) out.push("• Masz starą wersję aplikacji – kliknij czerwony przycisk „Zaktualizuj teraz” u góry ekranu (wpisy zostaną).");
+    if(crewMode() && !crew().length) out.push("• Najpierw wybierz załogę – karta „Załoga na platformie” u góry.");
     var missing=crew().map(function(p){ return p.n; }).filter(function(n){ return !m[n] && !(state.absent||{})[n]; });
     if(missing.length) out.push("• Brak godzin i powodu nieobecności: "+missing.join(", ")+" → w karcie „Obecność” wybierz powód (np. Choroba) albo dodaj im godziny.");
     var sh=shortNow().filter(function(n){ return !state.short[n]; });
@@ -1573,9 +1612,9 @@
       var has=Array.prototype.some.call(rep.options,function(o){ return o.value===SESSION.name; });
       if(!has) rep.appendChild(el("option",{value:SESSION.name},SESSION.name));
       rep.value=SESSION.name; rep.disabled=true; state.reporter=SESSION.name;
-      var g=guessGroup(SESSION.name); if(g && !state.group){ grp.value=g; state.group=g; }
+      if(!crewApply()){ var g=guessGroup(SESSION.name); if(g && (!state.group || !GROUPS[state.group])){ grp.value=g; state.group=g; } }
       save(); renderEntries(); loadQty(); try{ pushLinkTL(); setTimeout(pushRefreshTL,4000); }catch(e){}
-    } else {
+    } else { $("crewCard").style.display="none"; grp.disabled=false;
       $("hdrSub").textContent="Noble Claus Bachmann · Seavia"; rep.disabled=false;
       showLogin();
     }
@@ -1604,7 +1643,7 @@
     fetch(API.u,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action:"rosterList",auth:{login:SESSION.login,pin:SESSION.pin}}),redirect:"follow"})
       .then(function(r){ return r.json(); })
       .then(function(j){ if(!j||!j.ok||!j.items) return; var prev=localStorage.getItem("seavia-roster")||"[]", now=JSON.stringify(j.items); if(prev===now) return;
-        localStorage.setItem("seavia-roster",now); GROUPS=rosterAt(DATA.groups, rosterToday()); try{ var cv=grp.value; grp.innerHTML=""; Object.keys(GROUPS).forEach(function(k){ grp.appendChild(el("option",{value:k},k)); });
+        localStorage.setItem("seavia-roster",now); GROUPS=rosterAt(DATA.groups, rosterToday()); try{ if(crewApply()){ save(); renderEntries(); return; } var cv=grp.value; grp.innerHTML=""; Object.keys(GROUPS).forEach(function(k){ grp.appendChild(el("option",{value:k},k)); });
           var g=guessGroup(SESSION.name); grp.value=GROUPS[cv]?cv:(g||Object.keys(GROUPS)[0]); if(grp.value!==cv){ state.group=grp.value; save(); } renderPeople(); renderEntries(); }catch(e){} })
       .catch(function(){});
   }
