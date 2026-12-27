@@ -1607,7 +1607,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     if(!d.off && !d.miss.length && !d.wait.length && !d.fix.length && !d.iss.length && !d.stop.length) line("✓ Nic nie wymaga Twojej uwagi.",null,null,"#1f9d55"); }
   // karta pracownika – raporty z miesiąca prosto z serwera
   var WK={}, wkTxt="";
-  function wkBtn(n,txt){ var b=el("button",{type:"button","class":"wlink",title:"Karta pracownika"},txt||n); b.addEventListener("click",function(){ wkOpen(n); }); return b; }
+  function wkBtn(n,txt){ var b=el("span",{role:"button",tabindex:"0","class":"wlink",title:"Karta pracownika"},txt||n); b.addEventListener("click",function(){ wkOpen(n); }); b.addEventListener("keydown",function(e){ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); wkOpen(n); } }); return b; }
   function wkOpen(n){ if(curTab!=="day") $("tabs").children[0].click(); $("wkName").value=n; $("wkFold").open=true; wkRender(); $("wkFold").scrollIntoView({behavior:"smooth",block:"start"}); }
   function wkLoad(m,cb){ if(WK[m] && Date.now()-WK[m].at<120000){ cb(WK[m].L); return; }
     if(!st.api){ cb(xAll().filter(function(r){ return r.date.slice(0,7)===m; }).map(function(r){ return {date:r.date,who:r.who,group:r.group,rows:r.rows,abs:r.abs||{},status:r.status}; })); return; }
