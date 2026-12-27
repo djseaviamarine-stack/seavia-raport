@@ -166,7 +166,8 @@
 <header>
   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
     <div><div class="t">Norway Project · Raport dzienny</div>
-    <div class="s" id="hdrSub">Noble Claus Bachmann · Seavia</div></div>
+    <div class="s" id="hdrSub">Noble Claus Bachmann · Seavia</div>
+    <a id="toPanel" href="./manager.html" style="display:none;margin-top:8px;padding:8px 12px;border-radius:9px;background:#fff;color:#14304f;font-weight:700;font-size:14px;text-decoration:none">← Panel managera</a></div>
     <div class="lang" id="lang"><button type="button" data-l="pl">PL</button><button type="button" data-l="en">EN</button></div>
   </div>
 </header>
@@ -462,7 +463,7 @@
   var QUICK_HOURS = [12, 10, 7, 5, 4.5, 4, 2.5, 1];
 
   var APP_VERSION = "11.12.2026 13:09";
-  var BUILD_V = 128;   // = version.json na serwerze; wyższa liczba tam = TL musi zaktualizować aplikację
+  var BUILD_V = 130;   // = version.json na serwerze; wyższa liczba tam = TL musi zaktualizować aplikację
   var BUILD_TS = 1797759251129;   // kiedy lista zadań w pliku była aktualna – starsza lista z linku jest ignorowana
   var DATA = JSON.parse(document.getElementById("app-data").textContent);
   var ROSTER_PLAN=[{"from": "2027-01-03", "note": "Krygier i Michalik -> rotacja A (Team 2 A)", "move": [["Krygier Marek", "Team 2 A", "Joiner"], ["Michalik Zbigniew", "Team 2 A", "Joiner"]]}, {"from": "2027-01-18", "note": "Bartosinski Robert - TL 1 B, ekipa Mosonia wraca z Team 3 B, dochodza Seligowski i Szczurek", "move": [["Bartosinski Robert", "Team 1 B", "Team Leader 1"], ["Umecki Wojciech", "Team 1 B", null], ["Kozaczków Marcel", "Team 1 B", null], ["Kotaś Igor", "Team 1 B", null], ["Januszek Łukasz", "Team 1 B", null], ["Czapiewski Patryk", "Team 1 B", null], ["Łączyński Krzysztof", "Team 1 B", null], ["Kocoł Marcin", "Team 1 B", null], ["Bryk Wojciech", "Team 1 B", null], ["Giese Rafał", "Team 1 B", null], ["Licbarski Czesław", "Team 1 B", null], ["Janowicz Stanisław", "Team 1 B", null], ["Jahnke Kamil", "Team 1 B", null], ["Seligowski Mariusz", "Team 1 B", "Joiner"], ["Szczurek Filip", "Team 1 B", "Insulation/Logistics"]]}];
@@ -1642,7 +1643,10 @@
   }
   function isOff(m){ return /wyłączon/i.test(String(m||"")); }
   var SESSION=null; try{ SESSION=JSON.parse(localStorage.getItem("seavia-session")||"null"); }catch(e){}
+  // powrót do panelu – tylko dla osób z kontem panelu (rola inna niż TL) albo zalogowanych w panelu na tym telefonie
+  function panelLink(){ var ok=!!(SESSION && SESSION.role && /^(admin|manager|boss|foreman)$/.test(SESSION.role)); if(!ok) try{ var m=JSON.parse(localStorage.getItem("seavia-manager-v1")||"null"); ok=!!(m&&m.api&&m.api.mk); }catch(e){} $("toPanel").style.display=ok?"inline-block":"none"; }
   function applySession(){
+    panelLink();
     document.body.classList.toggle("locked",!SESSION);
     if(SESSION){
       $("loginCard").style.display="none";
