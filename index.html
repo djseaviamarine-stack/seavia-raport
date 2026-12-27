@@ -178,10 +178,14 @@
     <button class="btn primary" id="updBtn" type="button" style="margin-top:8px">Zaktualizuj teraz</button>
   </div>
   <div id="pushBox" style="display:none;margin:0 0 12px;padding:12px;border-radius:12px;background:#fff6e0;border:2px solid #f0b429;font-size:15px">
-    <b>🔔 Włącz powiadomienia</b><div style="font-size:13px;margin-top:2px">Dostaniesz przypomnienie o raporcie i informację, gdy raport trzeba poprawić.</div>
+    <b>🔔 Włącz powiadomienia</b><div style="font-size:13px;margin-top:2px">Dostaniesz przypomnienie o raporcie i informację, czy raport jest zatwierdzony, czy trzeba go poprawić.</div>
     <button class="btn primary" id="pushBtn" type="button" style="margin-top:8px">Włącz powiadomienia</button>
     <div class="muted" id="pushInfo" style="font-size:12px;margin-top:4px"></div>
   </div>
+  <details class="card" id="myReps" style="display:none;padding:0">
+    <summary style="list-style:none;cursor:pointer;padding:12px 14px;display:flex;gap:8px;align-items:center"><b style="white-space:nowrap">📋 Moje raporty</b><span id="myRepsSum" style="flex:1;font-size:13px;color:var(--muted)"></span><span style="color:var(--muted)">▾</span></summary>
+    <div id="myRepsBox" style="padding:0 14px 12px"></div>
+  </details>
   <div id="outbox" style="display:none;margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#fff6e0;border:1px solid #f0d48a;font-size:14px">
     <b id="obTxt"></b>
     <div class="muted" style="font-size:12px;margin-top:2px">Wyśle się samo, gdy telefon złapie internet. Nie usuwaj aplikacji.</div>
@@ -463,7 +467,7 @@
   var QUICK_HOURS = [12, 10, 7, 5, 4.5, 4, 2.5, 1];
 
   var APP_VERSION = "11.12.2026 13:09";
-  var BUILD_V = 130;   // = version.json na serwerze; wyższa liczba tam = TL musi zaktualizować aplikację
+  var BUILD_V = 133;   // = version.json na serwerze; wyższa liczba tam = TL musi zaktualizować aplikację
   var BUILD_TS = 1797759251129;   // kiedy lista zadań w pliku była aktualna – starsza lista z linku jest ignorowana
   var DATA = JSON.parse(document.getElementById("app-data").textContent);
   var ROSTER_PLAN=[{"from": "2027-01-03", "note": "Krygier i Michalik -> rotacja A (Team 2 A)", "move": [["Krygier Marek", "Team 2 A", "Joiner"], ["Michalik Zbigniew", "Team 2 A", "Joiner"]]}, {"from": "2027-01-18", "note": "Bartosinski Robert - TL 1 B, ekipa Mosonia wraca z Team 3 B, dochodza Seligowski i Szczurek", "move": [["Bartosinski Robert", "Team 1 B", "Team Leader 1"], ["Umecki Wojciech", "Team 1 B", null], ["Kozaczków Marcel", "Team 1 B", null], ["Kotaś Igor", "Team 1 B", null], ["Januszek Łukasz", "Team 1 B", null], ["Czapiewski Patryk", "Team 1 B", null], ["Łączyński Krzysztof", "Team 1 B", null], ["Kocoł Marcin", "Team 1 B", null], ["Bryk Wojciech", "Team 1 B", null], ["Giese Rafał", "Team 1 B", null], ["Licbarski Czesław", "Team 1 B", null], ["Janowicz Stanisław", "Team 1 B", null], ["Jahnke Kamil", "Team 1 B", null], ["Seligowski Mariusz", "Team 1 B", "Joiner"], ["Szczurek Filip", "Team 1 B", "Insulation/Logistics"]]}];
@@ -1016,8 +1020,8 @@
   $("noHBtn").addEventListener("click",function(){ selected=crewNoTL().map(function(p){ return p.n; }).filter(function(n){ return !(hoursSoFar(n)>0) && !(state.absent||{})[n]; }); renderPeople(); });
   function crewNoTL(){ return (crewMode()&&tla.checked)? crew().filter(function(p){ return !/^Team Leader/i.test(p.p); }) : crew(); }   // TL dostają T-LEA automatycznie – nie zaznaczamy ich hurtem
 
-  // ---------- jeden raport za całą załogę (Przemek, 27–30.12) ----------
-  var CREW_G="Cała ekipa A", CREW_WHO=["Ogrodnik Przemysław","Przemysław Ogrodnik"], CREW_FROM="2026-12-27", CREW_TO="2026-12-31";   // 31.12 = jeszcze można dosłać raport z 30.12
+  // ---------- jeden raport za całą załogę (Przemek, 27–31.12) ----------
+  var CREW_G="Cała ekipa A", CREW_WHO=["Ogrodnik Przemysław","Przemysław Ogrodnik"], CREW_FROM="2026-12-27", CREW_TO="2027-01-01";   // załoga jest do 31.12; 01.01 = jeszcze można dosłać raport
   function crewMode(){ if(!SESSION || CREW_WHO.indexOf(SESSION.name)<0) return false; var d=rosterToday(); return d>=CREW_FROM && d<=CREW_TO; }
   function crewBase(){ var g=rosterAt(DATA.groups, rosterToday()), o={}; Object.keys(g).forEach(function(k){ if(k!=="Management" && g[k].length) o[k]=g[k]; }); return o; }
   function crewApply(){
@@ -1534,7 +1538,7 @@
       btn.textContent="✓ Wysłano"; info.style.color="var(--ok)";
       if(j.locked){ btn.textContent="⚠ Nie zmieniono"; info.style.color="var(--bad)"; info.textContent="Raport z tego dnia został już "+(j.edited?"poprawiony":"zatwierdzony")+" przez foremana"+(j.by?" ("+j.by+")":"")+" – Twoja nowa wersja go NIE zastąpiła. Jeśli coś trzeba zmienić, zadzwoń do foremana."; toast("Raport już zatwierdzony przez foremana"); return; }
       info.textContent = j.duplicate ? "✓ Ten raport był już w biurze – nic się nie zmieniło." : "✓ Raport dotarł do biura ("+hm+")"+(j.photos?" · zdjęcia: "+j.photos:"")+". Możesz zamknąć.";
-      toast("Wysłano do biura"); setTimeout(loadQty,1500);
+      toast("Wysłano do biura"); setTimeout(loadQty,1500); setTimeout(function(){ myLoad(true); },2000);
     })
     .catch(function(e){
       if(e && e.net && e.body){
@@ -1643,10 +1647,27 @@
   }
   function isOff(m){ return /wyłączon/i.test(String(m||"")); }
   var SESSION=null; try{ SESSION=JSON.parse(localStorage.getItem("seavia-session")||"null"); }catch(e){}
+  // ---------- Moje raporty: status ostatnich raportów (z serwera, ostatni stan pamiętany w telefonie) ----------
+  var MYR={at:0,busy:false}, MYK="seavia-myreps";
+  function myPaint(L,at){ var c=$("myReps"); if(!SESSION || !L || !L.length){ c.style.display="none"; return; } c.style.display="block";
+    var lab={ok:["✓ zatwierdzony","var(--ok)"],"new":["⏳ czeka na sprawdzenie","var(--warn)"],fix:["✗ do poprawy","var(--bad)"]}, dm=function(d){ return d.slice(8,10)+"."+d.slice(5,7); };
+    var fix=L.filter(function(r){ return r.status==="fix"; }), f=fix[0]||L[0], sm=$("myRepsSum"); sm.textContent=dm(f.date)+" "+(lab[f.status]||lab["new"])[0]+(fix.length>1?" (+"+(fix.length-1)+")":""); sm.style.color=(lab[f.status]||lab["new"])[1]; sm.style.fontWeight="600";
+    if(fix.length && MYR.fix!==fix.map(function(r){ return r.id; }).join()){ MYR.fix=fix.map(function(r){ return r.id; }).join(); c.open=true; }
+    var b=$("myRepsBox"); b.innerHTML="";
+    L.forEach(function(r){ var l=lab[r.status]||lab["new"], d=el("div",{style:"border-top:1px solid var(--line);padding:8px 0;font-size:14px"}), h=el("div",{style:"display:flex;gap:8px;flex-wrap:wrap;align-items:baseline"});
+      h.appendChild(el("b",null,dm(r.date))); h.appendChild(el("span",{style:"color:"+l[1]+";font-weight:700"},l[0])); h.appendChild(el("span",{"class":"muted",style:"font-size:13px"},(r.group?r.group+" · ":"")+r.people+" os. · "+String(r.hours).replace(".",",")+" h"+(r.status!=="new"&&r.by?" · "+r.by:""))); d.appendChild(h);
+      if(r.comment) d.appendChild(el("div",{style:"white-space:pre-wrap;margin-top:4px;padding:6px 9px;border-radius:8px;background:"+(r.status==="fix"?"#fdecea":"var(--chip)")},r.comment));
+      if(r.status==="fix") d.appendChild(el("div",{"class":"muted",style:"font-size:12px;margin-top:3px"},"Popraw wpisy z tego dnia i wyślij raport jeszcze raz."));
+      b.appendChild(d); });
+    b.appendChild(el("div",{"class":"muted",style:"font-size:12px;margin-top:4px"},"Ostatnie 3 tygodnie · stan z "+new Date(at).toLocaleString("pl-PL",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}))); }
+  function myLoad(force){ if(!SESSION){ myPaint(null); return; } var sv=null, who=SESSION.login; try{ sv=JSON.parse(localStorage.getItem(MYK)); }catch(e){} if(sv&&sv.who===who) myPaint(sv.items,sv.at); else myPaint(null);
+    if(!API || MYR.busy || navigator.onLine===false || (!force && Date.now()-MYR.at<60000)) return; MYR.busy=true;
+    tmPost({action:"x.myReports"}).then(function(j){ MYR.busy=false; if(!j||!j.ok||!SESSION||SESSION.login!==who) return; MYR.at=Date.now(); try{ localStorage.setItem(MYK,JSON.stringify({who:who,at:MYR.at,items:j.items})); }catch(e){} myPaint(j.items,MYR.at); }).catch(function(){ MYR.busy=false; }); }
+  document.addEventListener("visibilitychange",function(){ if(document.visibilityState==="visible") myLoad(false); });
   // powrót do panelu – tylko dla osób z kontem panelu (rola inna niż TL) albo zalogowanych w panelu na tym telefonie
   function panelLink(){ var ok=!!(SESSION && SESSION.role && /^(admin|manager|boss|foreman)$/.test(SESSION.role)); if(!ok) try{ var m=JSON.parse(localStorage.getItem("seavia-manager-v1")||"null"); ok=!!(m&&m.api&&m.api.mk); }catch(e){} $("toPanel").style.display=ok?"inline-block":"none"; }
   function applySession(){
-    panelLink();
+    panelLink(); try{ myLoad(true); }catch(e){}
     document.body.classList.toggle("locked",!SESSION);
     if(SESSION){
       $("loginCard").style.display="none";
