@@ -194,10 +194,11 @@
   <div id="roBar" class="muted" style="display:none;margin:0 0 10px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:#fff">👁 Podgląd – raporty możesz przeglądać, bez zatwierdzania i zmian.</div>
   <a id="crewLink" class="btn p" href="./index.html" style="display:none;text-decoration:none;margin-bottom:12px">📝 Raport dzienny za całą załogę</a>
   <details class="card fold" id="tdFold"><summary><span class="ft">📍 Dziś</span><span class="fs" id="tdSum"></span></summary><div class="fb" id="tdBody"></div></details>
-  <details class="card fold" id="wkFold"><summary><span class="ft">👷 Karta pracownika</span><span class="fs" id="wkSum">godziny, zadania, nieobecności i podróże z miesiąca</span></summary><div class="fb">
+  <details class="card fold" id="wkFold"><summary><span class="ft">👷 Karta pracownika</span><span class="fs" id="wkSum">godziny, zadania, nieobecności i podróże od początku projektu</span></summary><div class="fb">
     <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px"><label style="margin:0;flex:1 1 220px;font-size:13px">Pracownik<input type="text" id="wkName" style="display:block;width:100%;margin-top:4px" list="wkNames" placeholder="wpisz nazwisko" autocomplete="off"></label><datalist id="wkNames"></datalist>
-      <label style="margin:0;font-size:13px">Miesiąc<input type="month" id="wkMon" style="display:block;margin-top:4px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font:inherit"></label><button class="btn g" id="wkCopy" type="button" style="width:auto;display:none">Kopiuj podsumowanie</button></div>
-    <div id="wkBody" class="muted">Wybierz pracownika albo kliknij nazwisko w raporcie niżej.</div></div></details>
+      <label style="margin:0;font-size:13px">Okres<select id="wkMon" style="display:block;margin-top:4px;width:auto"></select></label><button class="btn g" id="wkCopy" type="button" style="width:auto;display:none">Kopiuj podsumowanie</button></div>
+    <div id="wkBody" class="muted">Wybierz pracownika albo kliknij nazwisko w raporcie niżej.</div>
+    <div class="adm" id="xlBoxW" style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px;font-size:13px"><b>Dane z Excela</b> <span class="muted" id="xlwInfo"></span><div class="muted" style="margin:3px 0 6px">Po ręcznych zmianach w Daily Log pobierz plik z SharePointa i wskaż go tutaj – karta pokaże poprawione godziny.</div><input type="file" id="xlwFile" accept=".xlsx,.xlsm"> <span id="xlwOut"></span></div></div></details>
   <div id="alrtBox"></div>
   <section class="card" id="closeCard"><h2>Zamknięcie dnia <span class="muted" id="closeDay" style="text-transform:none;letter-spacing:0;font-weight:400"></span></h2>
     <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="closeBtn" type="button" style="width:auto">✔ Sprawdź dzień</button><button class="btn p" id="closeAllBtn" type="button" style="width:auto">⚡ Zamknij dzień</button><span class="muted" style="font-size:12px">sprawdza wszystko · zatwierdza raporty bez błędów · dodaje management</span></div>
@@ -1608,40 +1609,74 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
       d.idle.slice(0,6).forEach(function(x){ b.appendChild(el("div",{"class":"muted",style:"font-size:13px;padding:2px 0 2px 24px"},x.t.id+" "+(x.t.pl||x.t.name)+" · ostatnio "+dmy(x.d).slice(0,5)+(x.t.pct?" · "+x.t.pct+"%":""))); });
       if(d.idle.length>6) b.appendChild(el("div",{"class":"muted",style:"font-size:13px;padding:2px 0 2px 24px"},"… i "+(d.idle.length-6)+" więcej")); }
     if(!d.off && !d.miss.length && !d.wait.length && !d.fix.length && !d.iss.length && !d.stop.length) line("✓ Nic nie wymaga Twojej uwagi.",null,null,"#1f9d55"); }
-  // karta pracownika – raporty z miesiąca prosto z serwera
-  var WK={}, wkTxt="";
+  // karta pracownika (v136): Daily Log z Excela + raporty z aplikacji + nieobecności z Kadr
+  var WK={}, WX={}, WHR=null, WXI=null, WXN=[], wkTxt="", WK0="2026-10";
+  var MNAZ=["styczeń","luty","marzec","kwiecień","maj","czerwiec","lipiec","sierpień","wrzesień","październik","listopad","grudzień"];
+  function mName(m){ return MNAZ[+m.slice(5)-1]+" "+m.slice(0,4); }
   function wkBtn(n,txt){ var b=el("span",{role:"button",tabindex:"0","class":"wlink",title:"Karta pracownika"},txt||n); b.addEventListener("click",function(){ wkOpen(n); }); b.addEventListener("keydown",function(e){ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); wkOpen(n); } }); return b; }
-  function wkOpen(n){ if(curTab!=="day") $("tabs").children[0].click(); $("wkName").value=n; $("wkFold").open=true; wkRender(); $("wkFold").scrollIntoView({behavior:"smooth",block:"start"}); }
-  function wkLoad(m,cb){ if(WK[m] && Date.now()-WK[m].at<120000){ cb(WK[m].L); return; }
-    if(!st.api){ cb(xAll().filter(function(r){ return r.date.slice(0,7)===m; }).map(function(r){ return {date:r.date,who:r.who,group:r.group,rows:r.rows,abs:r.abs||{},status:r.status}; })); return; }
-    var y=+m.slice(0,4), mm=+m.slice(5,7), end=m+"-"+("0"+new Date(y,mm,0).getDate()).slice(-2);
-    apiCall({action:"list",from:m+"-01",to:end}).then(function(j){ var L=[]; (j.reports||[]).forEach(function(g){ if(g.status==="deleted" || (g.group==="Management" && !isAdmin())) return; var r=parseBlock(g.text); if(r) L.push({date:r.date,who:r.who,group:g.group||"",rows:r.rows,abs:r.extra.abs||{},status:g.status}); }); WK[m]={at:Date.now(),L:L}; cb(L); }).catch(function(e){ $("wkBody").textContent="✗ "+(e.message||e); }); }
-  function wkRender(){ var dl=$("wkNames"), all=allPeople(); if(dl.children.length!==all.length){ dl.innerHTML=""; all.forEach(function(n){ dl.appendChild(el("option",{value:n})); }); }
-    if(!$("wkMon").value) $("wkMon").value=($("day").value||today()).slice(0,7);
-    var q=$("wkName").value.trim(), m=$("wkMon").value; $("wkCopy").style.display="none"; if(!q || !m) return;
-    var n=all.indexOf(q)>=0?q:all.filter(function(x){ return x.toLowerCase().indexOf(q.toLowerCase())===0; }); if(typeof n!=="string"){ if(n.length!==1){ $("wkBody").textContent=n.length?"Pasuje kilka osób – wybierz z listy.":"Nie ma takiej osoby na liście."; return; } n=n[0]; $("wkName").value=n; }
-    if(st.api && !TRV && !trLoading) trLoad();
-    if(!WK[m]) $("wkBody").textContent="Wczytuję…";
-    wkLoad(m,function(L){ if($("wkName").value.trim()!==n || $("wkMon").value!==m) return; wkDraw(n,m,L); }); }
-  function wkDraw(n,m,L){ var D={}, TK={}, tot=0, trv=0, wd=0, ab={};
-    L.forEach(function(r){ var mine=r.rows.filter(function(x){ return x.emp===n; }); if(mine.length){ var o=D[r.date]=D[r.date]||{h:0,t:{},g:[],nt:[],w:0}; if(o.g.indexOf(r.group||r.who)<0) o.g.push(r.group||r.who); if(r.status!=="ok") o.w=1;
-        mine.forEach(function(x){ o.h+=x.h; var id=x.task; if(/toolbox/i.test(x.act||"")){ o.tb=(o.tb||0)+x.h; return; } o.t[id]=(o.t[id]||0)+x.h; [x.det,x.notes].forEach(function(z){ if(z && o.nt.indexOf(z)<0) o.nt.push(z); }); }); }
+  function wkMonths(){ var s=$("wkMon"), L=[], m=WK0, end=today().slice(0,7), d=($("day").value||today()).slice(0,7); if(d>end) end=d; while(m<=end && L.length<40){ L.unshift(m); var y=+m.slice(0,4), k=+m.slice(5)+1; if(k>12){ k=1; y++; } m=y+"-"+("0"+k).slice(-2); }
+    if(s.options.length===L.length+1) return; var cur=s.value; s.innerHTML=""; s.appendChild(el("option",{value:"all"},"Cały projekt")); L.forEach(function(x){ s.appendChild(el("option",{value:x},mName(x))); }); s.value=cur||d; }
+  function wkOpen(n){ if(curTab!=="day") $("tabs").children[0].click(); wkMonths(); $("wkName").value=n; $("wkFold").open=true; wkRender(); $("wkFold").scrollIntoView({behavior:"smooth",block:"start"}); }
+  function wkReps(cb,er){ if(WK.L && Date.now()-WK.at<120000){ cb(WK.L); return; }
+    if(!st.api){ cb(xAll().map(function(r){ return {date:r.date,who:r.who,group:r.group,rows:r.rows,abs:r.abs||{},status:r.status,actAt:r.actAt||""}; })); return; }
+    apiCall({action:"list",from:WK0+"-01",to:addDays(today(),31)}).then(function(j){ var L=[]; (j.reports||[]).forEach(function(g){ if(g.status==="deleted" || (g.group==="Management" && !isAdmin())) return; var r=parseBlock(g.text); if(r) L.push({date:r.date,who:r.who,group:g.group||"",rows:r.rows,abs:r.extra.abs||{},status:g.status,actAt:g.actAt||""}); }); WK={at:Date.now(),L:L}; cb(L); }).catch(er); }
+  function wkXl(n,cb){ var k=n||"*"; if(!st.api){ cb([]); return; } if(WX[k] && Date.now()-WX[k].at<300000){ cb(WX[k].rows); return; }
+    apiCall({action:"x.xlPerson",name:n}).then(function(j){ WXI=j.info||null; WXN=j.names||[]; WX[k]={at:Date.now(),rows:j.rows||[]}; xlwShow(); cb(WX[k].rows); }).catch(function(e){ console.warn("xlPerson",e); cb(null); }); }
+  function wkHr(cb){ if(WHR && Date.now()-WHR.at<300000){ cb(WHR.L); return; } if(!st.api){ cb([]); return; } apiCall({action:"hrList",from:WK0+"-01",to:addDays(today(),31)}).then(function(j){ WHR={at:Date.now(),L:(j.items||[]).filter(function(x){ return x.type==="abs"; })}; cb(WHR.L); }).catch(function(){ cb([]); }); }
+  function wkNames(){ var o={}; allPeople().concat(WXN).forEach(function(x){ if(x) o[x]=1; }); return Object.keys(o).sort(function(a,b){ return a.localeCompare(b,"pl"); }); }
+  function wkList(){ var dl=$("wkNames"), all=wkNames(); if(dl.children.length!==all.length){ dl.innerHTML=""; all.forEach(function(n){ dl.appendChild(el("option",{value:n})); }); } return all; }
+  function wkRender(){ wkMonths(); var all=wkList(), q=$("wkName").value.trim(), m=$("wkMon").value; $("wkCopy").style.display="none"; if(!WXI && !WX["*"] && !q) wkXl("",wkList); if(!q || !m) return;
+    var n=all.indexOf(q)>=0?q:all.filter(function(x){ return x.toLowerCase().indexOf(q.toLowerCase())===0; }); if(typeof n!=="string"){ if(n.length!==1){ if(!n.length && st.api && !WXN.length){ wkXl("",function(){ if(WXN.length) wkRender(); else $("wkBody").textContent="Nie ma takiej osoby na liście."; }); return; } $("wkBody").textContent=n.length?"Pasuje kilka osób – wybierz z listy.":"Nie ma takiej osoby na liście."; return; } n=n[0]; $("wkName").value=n; }
+    if(st.api && !TRV && !trLoading) trLoad(); $("wkBody").textContent="Wczytuję…";
+    var ok=function(){ return $("wkName").value.trim()===n && $("wkMon").value===m; };
+    wkReps(function(L){ wkXl(n,function(X){ wkHr(function(H){ if(ok()) wkDraw(n,m,L,X,H); }); }); },function(e){ if(ok()) $("wkBody").textContent="✗ "+(e.message||e); }); }
+  // dzień z raportów: {h, t:{klucz:{h,name}}, g:[], nt:[], w}
+  function wkDay(o,task,name,h,tb,g,nts){ o.h+=h; if(g && o.g.indexOf(g)<0) o.g.push(g); if(tb){ o.tb+=h; return; } var k=task||name||"?"; if(!o.t[k]) o.t[k]={h:0,name:name}; o.t[k].h+=h; nts.forEach(function(z){ if(z && o.nt.indexOf(z)<0) o.nt.push(z); }); }
+  function wkNew(src){ return {h:0,t:{},g:[],nt:[],tb:0,w:0,src:src}; }
+  function wkDraw(n,m,L,X,H){ var A={}, E={}, ab={}, inM=function(d){ return m==="all"||d.slice(0,7)===m; }, xOk=!!(X && WXI && WXI.to), low=n.toLowerCase();
+    L.forEach(function(r){ var mine=r.rows.filter(function(x){ return x.emp===n; }); if(mine.length){ var o=A[r.date]=A[r.date]||wkNew("app"); if(r.status!=="ok") o.w=1; if(r.actAt && (!o.act || r.actAt>o.act)) o.act=r.actAt; mine.forEach(function(x){ wkDay(o,x.task,"",x.h,/toolbox/i.test(x.act||""),r.group||r.who,[x.det,x.notes]); }); }
       if((r.abs||{})[n] && !/innego TL/i.test(r.abs[n])) ab[r.date]=r.abs[n]; });
-    Object.keys(D).forEach(function(d){ var o=D[d]; tot+=o.h; var ks=Object.keys(o.t), mx=ks.sort(function(a,b){ return o.t[b]-o.t[a]; })[0]; if(mx==="T-TRV") trv++; else wd++; ks.forEach(function(t){ TK[t]=(TK[t]||0)+o.t[t]+(t===mx?(o.tb||0):0); }); });
-    Object.keys(ab).forEach(function(d){ if(D[d]) delete ab[d]; });
+    (X||[]).forEach(function(x){ var o=E[x[0]]=E[x[0]]||wkNew("xl"); if(x[4]>0) wkDay(o,x[2],x[3],x[4],x[5],x[1],[x[6],x[7]]); else if(/sick|chor/i.test(x[7]+x[6])) ab[x[0]]=ab[x[0]]||"Choroba"; else if(x[7] && o.nt.indexOf(x[7])<0) o.nt.push(x[7]); });
+    (H||[]).forEach(function(x){ if(String(x.person||"").toLowerCase()===low) ab[x.date]=x.reason||ab[x.date]||"nieobecny"; });
+    var D={}, diff={}, ds={}; Object.keys(A).concat(Object.keys(E)).forEach(function(d){ ds[d]=1; });
+    Object.keys(ds).forEach(function(d){ var a=A[d], x=E[d], use;
+      if(xOk && d<=WXI.to && !(a && a.act && new Date(a.act)>new Date(WXI.at))){ use=x; var ah=a?a.h:0, xh=x?x.h:0; if(a && Math.abs(ah-xh)>0.01) diff[d]="w raporcie TL "+fmtH(ah)+" h, w Excelu "+fmtH(xh)+" h"; if(a && x) use.w=a.w; }
+      else use=a||(xOk?x:null);
+      if(use && use.h>0) D[d]=use; });
+    var MT={}, TK={}, TN={}, tot=0, trv=0, wd=0, sb=0, tn=function(k){ if(k==="T-STB") return "Standby"; var x=task(k); return x? k+" "+(x.pl||x.name) : (TN[k]&&TN[k]!==k? k+" "+TN[k] : k); };
+    Object.keys(D).forEach(function(d){ var o=D[d]; MT[d.slice(0,7)]=(MT[d.slice(0,7)]||0)+o.h; if(!inM(d)) return; tot+=o.h; var ks=Object.keys(o.t).sort(function(a,b){ return o.t[b].h-o.t[a].h; }); if(ks[0]==="T-TRV") trv++; else if(ks[0]==="T-STB") sb++; else wd++; ks.forEach(function(k,i){ if(o.t[k].name) TN[k]=o.t[k].name; TK[k]=(TK[k]||0)+o.t[k].h+(i===0?o.tb:0); }); if(!ks.length) TK["Toolbox talk"]=(TK["Toolbox talk"]||0)+o.tb; });
+    var sick=Object.keys(ab).filter(inM), off=sick.filter(function(d){ return !D[d]; });
     var b=$("wkBody"); b.className=""; b.innerHTML="";
     b.appendChild(el("div",{style:"margin-bottom:8px"},"")).innerHTML="<b style=\"font-size:16px\">"+esc(n)+"</b> <span class=\"muted\">"+esc([personRole(n),groupOf(n)].filter(Boolean).join(" · "))+"</span>";
-    var k=el("div",{"class":"kp"}); [[fmtH(tot),"godzin razem"],[wd,"dni pracy"],[trv,"dni podróży"],[Object.keys(ab).length,"dni nieobecności"]].forEach(function(x){ var c=el("div"); c.appendChild(el("b",null,String(x[0]))); c.appendChild(el("span",null,x[1])); k.appendChild(c); }); b.appendChild(k);
+    var k=el("div",{"class":"kp"}); [[fmtH(tot),"godzin razem"],[wd,"dni pracy"],[trv,"dni podróży"]].concat(sb?[[sb,"dni standby"]]:[],[[off.length,"dni nieobecności"]]).forEach(function(x){ var c=el("div"); c.appendChild(el("b",null,String(x[0]))); c.appendChild(el("span",null,x[1])); k.appendChild(c); }); b.appendChild(k);
+    var ms=Object.keys(MT).sort(); if(ms.length>1) b.appendChild(el("div",{style:"margin-bottom:8px;font-size:14px"},ms.map(function(x){ return mName(x)+": "+fmtH(MT[x])+" h"; }).join(" · ")+" · razem: "+fmtH(ms.reduce(function(s,x){ return s+MT[x]; },0))+" h"));
     var next=((TRV&&TRV.items)||[]).filter(function(x){ return x.name===n && x.date>=today(); }).sort(function(a,c){ return a.date<c.date?-1:1; }); if(next.length) b.appendChild(el("div",{style:"margin-bottom:8px"},"✈ "+next.map(function(x){ return dmy(x.date)+(x.type==="arr"?" przyjazd":" zjazd")+(x.info?" ("+x.info+")":""); }).join(" · ")));
-    var tn=function(t){ var x=task(t); return t+(x?" "+(x.pl||x.name):""); }, ks=Object.keys(TK).sort(function(a,c){ return TK[c]-TK[a]; });
+    var ks=Object.keys(TK).sort(function(a,c){ return TK[c]-TK[a]; });
     if(ks.length){ var u=el("div",{style:"margin-bottom:10px;font-size:14px"}); u.appendChild(el("div",{style:"font-weight:700;margin-bottom:2px"},"Zadania")); ks.forEach(function(t){ u.appendChild(el("div",null,fmtH(TK[t])+" h · "+tn(t))); }); b.appendChild(u); }
-    var days=Object.keys(D).concat(Object.keys(ab)).sort(); if(!days.length){ b.appendChild(el("div",{"class":"muted"},"Brak wpisów w tym miesiącu.")); }
-    else { var w=el("div",{style:"overflow-x:auto"}), h="<table><tr><th>Dzień</th><th>Godz.</th><th>Zadania</th><th>Team</th><th>Uwagi</th></tr>"; days.forEach(function(d){ var o=D[d], wn=["nd","pn","wt","śr","cz","pt","so"][new Date(d+"T12:00:00").getDay()];
-        h+="<tr><td style=\"white-space:nowrap\">"+dmy(d).slice(0,5)+" <span class=\"muted\">"+wn+"</span></td>"+(o? "<td><b"+(o.h>12.01?" style=\"color:#c0392b\"":"")+">"+fmtH(o.h)+"</b></td><td>"+Object.keys(o.t).map(function(t){ return esc(tn(t)); }).join("<br>")+"</td><td>"+esc(o.g.join(" + "))+(o.w?" <span class=\"muted\">(niezatwierdzony)</span>":"")+"</td><td>"+esc(o.nt.join("; "))+"</td>" : "<td>0</td><td colspan=\"3\">"+esc("Nieobecny: "+ab[d])+"</td>")+"</tr>"; }); w.innerHTML=h+"</table>"; b.appendChild(w); }
-    b.appendChild(el("div",{"class":"muted",style:"font-size:12px;margin-top:8px"},"Dane z raportów w aplikacji. Zmian wpisanych ręcznie w Excelu tu nie widać."));
-    $("wkSum").textContent=n+" · "+m.slice(5)+"."+m.slice(0,4)+" · "+fmtH(tot)+" h";
-    wkTxt=n+" – "+m.slice(5)+"."+m.slice(0,4)+"\nGodziny razem: "+fmtH(tot)+" h\nDni pracy: "+wd+", dni podróży: "+trv+", dni nieobecności: "+Object.keys(ab).length+"\n"+days.map(function(d){ var o=D[d]; return dmy(d).slice(0,5)+": "+(o? fmtH(o.h)+" h ("+Object.keys(o.t).join(", ")+")" : "nieobecny – "+ab[d]); }).join("\n");
+    var days=Object.keys(D).filter(inM).concat(off,Object.keys(diff).filter(function(d){ return inM(d) && !D[d] && off.indexOf(d)<0; })).sort(); if(!days.length){ b.appendChild(el("div",{"class":"muted"},"Brak wpisów w tym okresie.")); }
+    else { var w=el("div",{style:"overflow-x:auto"}), h="<table><tr><th>Dzień</th><th>Godz.</th><th>Zadania</th><th>Team</th><th>Uwagi</th></tr>"; days.forEach(function(d){ var o=D[d], wn=["nd","pn","wt","śr","cz","pt","so"][new Date(d+"T12:00:00").getDay()], df=diff[d]?"<div style=\"color:#b5651d;font-size:12px\">⚠ "+esc(diff[d])+"</div>":"";
+        h+="<tr><td style=\"white-space:nowrap\">"+dmy(d).slice(0,5)+" <span class=\"muted\">"+wn+"</span></td>"+(o? "<td><b"+(o.h>12.01?" style=\"color:#c0392b\"":"")+">"+fmtH(o.h)+"</b></td><td>"+(Object.keys(o.t).map(function(t){ return esc(tn(t)); }).join("<br>")||"Toolbox talk")+df+"</td><td>"+esc(o.g.join(" + "))+(o.w?" <span class=\"muted\">(niezatwierdzony)</span>":"")+"</td><td>"+esc((ab[d]?["Nieobecność: "+ab[d]]:[]).concat(o.nt).join("; "))+"</td>" : "<td>0</td><td colspan=\"3\">"+(ab[d]?esc("Nieobecny: "+ab[d]):"")+df+"</td>")+"</tr>"; }); w.innerHTML=h+"</table>"; b.appendChild(w); }
+    b.appendChild(el("div",{"class":"muted",style:"font-size:12px;margin-top:8px"},X===null?"⚠ Nie udało się wczytać danych z Excela – widać tylko raporty z aplikacji (od 30.11).":xOk?"Do "+dmy(WXI.to)+": godziny z Excela (Daily Log i time sheety, stan z "+new Date(WXI.at).toLocaleString("pl-PL",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})+"). Później: raporty z aplikacji. Nieobecności: raporty i Kadry.":"Tylko raporty z aplikacji (od 30.11). Administrator może wczytać Excela."));
+    var lab=m==="all"?"cały projekt":mName(m); $("wkSum").textContent=n+" · "+lab+" · "+fmtH(tot)+" h";
+    wkTxt=n+" – "+lab+"\nGodziny razem: "+fmtH(tot)+" h\nDni pracy: "+wd+", dni podróży: "+trv+(sb?", dni standby: "+sb:"")+", dni nieobecności: "+off.length+"\n"+days.map(function(d){ var o=D[d]; return dmy(d).slice(0,5)+": "+(o? fmtH(o.h)+" h ("+Object.keys(o.t).join(", ")+")" : ab[d]?"nieobecny – "+ab[d]:"0 h – "+diff[d]); }).join("\n");
     $("wkCopy").style.display=days.length?"":"none"; }
+  function xlwShow(){ $("xlwInfo").textContent=WXI?"· do "+dmy(WXI.to)+", wczytane "+new Date(WXI.at).toLocaleString("pl-PL",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"· jeszcze nie wczytane"; }
+  // Daily Log → wiersze [data, osoba, team, zadanie, opis, godziny, toolbox, szczegóły, uwagi]; wiersz pary bez „x” liczy się też partnerowi
+  function xlwParse(buf){ var nmS=XLSX.read(buf,{type:"array",bookSheets:true}).SheetNames, tsN=nmS.filter(function(x){ return /^TS [A-Z][a-z]{2} \d{4}$/.test(x); }), wb=XLSX.read(buf,{type:"array",sheets:["Daily Log"].concat(tsN)}), ws=wb.Sheets["Daily Log"]; if(!ws) throw new Error("Brak arkusza Daily Log");
+    var V=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:"",range:1}), out=[], own={}, T=function(x){ return String(x==null?"":x).trim(); };
+    var dt=function(v){ if(v instanceof Date) return v.toISOString().slice(0,10); return typeof v==="number"&&v>40000? new Date(Math.round((Math.floor(v)-25569)*864e5)).toISOString().slice(0,10) : (/^\d{4}-\d{2}-\d{2}/.test(v)?v.slice(0,10):""); };
+    V.forEach(function(r){ var d=dt(r[0]); if(d && T(r[1]) && T(r[2])) own[d+"|"+T(r[1])+"|"+T(r[2])]=1; });
+    V.forEach(function(r){ var d=dt(r[0]), e=T(r[1]); if(!d || !e) return; var h=typeof r[15]==="number"?r[15]:(parseFloat(String(r[15]).replace(",","."))||0), tb=/toolbox/i.test(T(r[13]))?1:0, id=T(r[8]).toUpperCase(); if(!id && T(r[13])==="Travel") id="T-TRV"; var mg=T(r[5]), rt=T(r[7]), team=mg==="Management"?mg:mg+(rt?" "+rt:""), nm=[T(r[9]),T(r[10]),T(r[13])].filter(Boolean).join(" · ");
+      var row=function(w){ out.push([d,w,team,id,id?"":nm,Math.round(h*100)/100,tb,T(r[14]),T(r[16])]); }; row(e);
+      var p=T(r[2]); if(p && T(r[3]).toLowerCase()!=="x" && !own[d+"|"+p+"|"+e]) row(p); });
+    // time sheet: standby i dni, których nie ma w Daily Log
+    var S={}, tm={}, last=""; out.forEach(function(r){ var k=r[1]+"|"+r[0]; S[k]=(S[k]||0)+r[5]; if(r[2]) tm[r[1]]=tm[r[1]]||r[2]; if(r[0]>last) last=r[0]; });
+    tsN.forEach(function(sn){ var R=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:"",range:0}), hi=-1; R.some(function(r,i){ if(r[1]==="Name"){ hi=i; return true; } return false; }); if(hi<0) return; var hd=R[hi].map(dt);
+      R.slice(hi+1).forEach(function(r){ var e=T(r[1]); if(!e || typeof r[0]!=="number") return; hd.forEach(function(d,c){ var h=r[c]; if(!d || d>last || typeof h!=="number" || !(h>0) || h>24) return; var k=e+"|"+d, x=S[k]||0, df=Math.round((h-x)*100)/100; if(Math.abs(df)<0.01) return;
+        if(df>0) out.push([d,e,tm[e]||"",x===0&&h===8?"T-STB":"",x===0&&h===8?"":"Praca bez opisu (tylko w time sheecie)",df,0,"",""]); else out.push([d,e,tm[e]||"","","",0,0,"","Time sheet: "+fmtH(h)+" h"]); }); }); });
+    return out; }
+  function xlwLoad(f){ var o=$("xlwOut"); o.textContent="Czytam plik…"; return tkLoadLib().then(function(){ return f.arrayBuffer(); }).then(function(b){ return new Promise(function(r){ setTimeout(function(){ r(xlwParse(b)); },50); }); }).then(function(R){ o.textContent="Zapisuję "+R.length+" wierszy…"; return apiCall({action:"x.xlSave",rows:R}); }).then(function(j){ WXI=j.info; WX={}; xlwShow(); o.textContent="✓ Wczytano do "+dmy(j.info.to); wkRender(); }).catch(function(e){ o.textContent="✗ "+(e.message||e); }); }
+  $("xlwFile").addEventListener("change",function(){ var f=this.files&&this.files[0]; if(f) xlwLoad(f); });
   $("wkName").addEventListener("change",wkRender); $("wkMon").addEventListener("change",wkRender);
   $("wkCopy").addEventListener("click",function(){ navigator.clipboard.writeText(wkTxt).then(function(){ toast("Skopiowano"); }).catch(function(){ toast("Nie udało się skopiować"); }); });
   foldInit("tdFold",function(){ renderToday2(); }); foldInit("wkFold",function(){ wkRender(); });
