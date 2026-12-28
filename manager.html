@@ -178,6 +178,7 @@
 <header><div class="in">
   <div class="grow"><div class="t">Norway Project · Panel managera</div><div class="s">Raporty Team Leaderów · Noble Claus Bachmann</div></div>
   <span id="syncInfo" style="font-size:12px;opacity:.8"></span>
+  <button class="btn sm" id="tlvBtn" type="button" style="background:rgba(255,255,255,.15);color:#fff;display:none">📱 Widok TL</button>
   <button class="btn sm" id="syncBtn" type="button" style="background:rgba(255,255,255,.15);color:#fff;display:none">⟳ Odśwież</button>
   <input type="date" id="day">
   <select id="rot" title="Rotacja na miejscu"><option value="A">Rotacja A</option><option value="B">Rotacja B</option></select>
@@ -201,6 +202,9 @@
   <button data-t="backup" type="button">Ustawienia / kopia</button>
 </nav>
 <main>
+<section class="card" id="tlvCard" style="display:none;border:2px solid #7a5cc0"><h2>📱 Aplikacja TL – tryb testowy</h2>
+  <div class="muted" style="margin-bottom:8px">Zobaczysz aplikację dokładnie tak, jak wybrana osoba. Możesz klikać, dodawać wpisy i „wysyłać” raport – nic nie trafia do biura, do Excela ani do tej osoby.</div>
+  <div class="row" style="gap:8px;flex-wrap:wrap"><select id="tlvWho" style="flex:1 1 220px;width:auto"></select><button class="btn p" id="tlvGo" type="button" style="width:auto">Otwórz</button><button class="btn g" id="tlvX" type="button" style="width:auto">Zamknij</button></div></section>
 <div id="gsWrap"><input id="gsQ" type="search" placeholder="🔍 Szukaj: nazwisko, zadanie, miejsce, np. „Falk”, „T-057”, „galley”" autocomplete="off"><div id="gsRes"></div></div>
 <div class="tab on" id="tab-day">
   <div id="roBar" class="muted" style="display:none;margin:0 0 10px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:#fff">👁 Podgląd – raporty możesz przeglądać, bez zatwierdzania i zmian.</div>
@@ -3172,9 +3176,17 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
   // ---------- v135: uprawnienia (podgląd raportów, rotacja tylko administrator) ----------
   function isRO(){ return !!(st.api && st.api.ro); }
   function roStop(){ if(!isRO()) return false; toast("Masz dostęp tylko do podglądu raportów"); return true; }
-  function applyPerm(){ document.body.classList.toggle("ro",isRO()); document.body.classList.toggle("nadm",!isAdmin()); $("roBar").style.display=isRO()?"block":"none"; }
+  function applyPerm(){ document.body.classList.toggle("ro",isRO()); document.body.classList.toggle("nadm",!isAdmin()); $("tlvBtn").style.display=isAdmin()&&st.api?"":"none"; $("roBar").style.display=isRO()?"block":"none"; }
   function refreshMe(){ if(!st.api || !st.api.login) { applyPerm(); return; } apiCall({action:"ping"}).then(function(j){ if(!st.api) return; var ch=!!st.api.ro!==!!j.ro || st.api.role!==j.role; st.api.role=j.role; st.api.name=j.name; st.api.ro=!!j.ro; save(); if(ch) render(); else applyPerm(); }).catch(function(){}); }
   setTimeout(refreshMe,800); document.addEventListener("visibilitychange",function(){ if(document.visibilityState==="visible") refreshMe(); });
+  // ---------- v138: podgląd aplikacji TL (administrator) ----------
+  function tlvOpen(){ if(!isAdmin()) return; var s=$("tlvWho"), G=rosterAt(DATA.groups||{},rosterToday()), last=""; try{ last=(JSON.parse(localStorage.getItem("seavia-test")||"{}")).name||""; }catch(e){} s.innerHTML="";
+    Object.keys(G).forEach(function(g){ G[g].forEach(function(p){ var tl=/^Team Leader/i.test(p.p), fm=/^Foreman/i.test(p.p); if(tl||fm) s.appendChild(el("option",{value:p.n+"|"+(fm?"foreman":"tl")},p.n+" · "+(fm?"Foreman":g))); }); });
+    Array.prototype.forEach.call(s.options,function(o){ if(o.value.split("|")[0]===last) s.value=o.value; }); $("tlvCard").style.display="block"; $("tlvCard").scrollIntoView({behavior:"smooth",block:"center"}); }
+  $("tlvBtn").addEventListener("click",function(){ if($("tlvCard").style.display==="none") tlvOpen(); else $("tlvCard").style.display="none"; }); $("tlvX").addEventListener("click",function(){ $("tlvCard").style.display="none"; });
+  $("tlvGo").addEventListener("click",function(){ var v=$("tlvWho").value.split("|"), old=""; try{ old=(JSON.parse(localStorage.getItem("seavia-test")||"{}")).name||""; }catch(e){}
+    if(old!==v[0]) Object.keys(localStorage).forEach(function(k){ if(k.indexOf("test:")===0) localStorage.removeItem(k); }); localStorage.setItem("seavia-test",JSON.stringify({name:v[0],role:v[1]})); location.href="./index.html?test=1"; });
+  if(location.hash==="#test") setTimeout(tlvOpen,300);
   // ---------- controls ----------
   $("day").value=st.day||today();
   $("day").addEventListener("change",function(){ st.day=$("day").value; save(); render(); });

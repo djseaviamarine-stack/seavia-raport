@@ -173,6 +173,7 @@
 </header>
 
 <main>
+  <div id="testBar" style="display:none;margin:0 0 12px;padding:12px;border-radius:12px;background:#efe7ff;border:2px solid #7a5cc0;color:#2f1d5c"></div>
   <div id="updBox" style="display:none;margin:0 0 12px;padding:12px;border-radius:12px;background:#fdecea;border:2px solid #c0392b;font-size:15px">
     <b>⚠ Jest nowa wersja aplikacji.</b><div style="font-size:13px;margin-top:2px">Zaktualizuj przed wysłaniem raportu – wpisy zostaną w telefonie.</div>
     <button class="btn primary" id="updBtn" type="button" style="margin-top:8px">Zaktualizuj teraz</button>
@@ -453,6 +454,28 @@
 
 <script>
 (function(){
+  // ---------- v138: tryb testowy (podgląd dla administratora z panelu, index.html?test=1) ----------
+  // osobna pamięć („test:”), osobna baza zdjęć, a z serwera tylko odczyt – raporty i zgłoszenia są udawane
+  var TEST=null, TEST_ON=/[?&]test=1(&|$|#)/.test(location.search), WLS=null; try{ WLS=window.localStorage; }catch(e){}
+  if(TEST_ON){ try{ var _t=JSON.parse(WLS.getItem("seavia-test")||"null"), _p=JSON.parse(WLS.getItem("seavia-manager-v1")||"null"); if(_t&&_t.name&&_p&&_p.api&&_p.api.u&&_p.api.mk&&!_p.api.login) TEST={name:_t.name,role:_t.role||"tl",api:_p.api}; }catch(e){}
+    if(!TEST){ location.replace("./manager.html"); return; } }
+  var TERR=[];
+  var localStorage = !TEST ? WLS : { getItem:function(k){ return WLS.getItem(k.indexOf("seavia-manager")===0?"test:none":"test:"+k); }, setItem:function(k,v){ WLS.setItem("test:"+k,v); }, removeItem:function(k){ WLS.removeItem("test:"+k); } };
+  function testSim(){ try{ return JSON.parse(localStorage.getItem("sim")||"[]"); }catch(e){ return []; } }
+  function testFetch(u,o){ if(!o||!o.body) return window.fetch(u,o); var b=JSON.parse(o.body), a=b.action, R=function(x){ return Promise.resolve({ok:true,json:function(){ return Promise.resolve(x); }}); };
+    var real=function(q){ q=Object.assign({},q); delete q.auth; q.key=TEST.api.mk; return window.fetch(TEST.api.u,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(q),redirect:"follow"}); };
+    if(["tasksGet","qtyTotals","doorList","rosterList","mapList","mapImg","x.dayPeople"].indexOf(a)>=0) return real(b);
+    if(a==="login"||a==="ping") return R({ok:true,name:TEST.name,role:TEST.role,login:"test"});
+    if(a==="pushCfg") return R({ok:true}); if(a==="pushReg"||a==="issueAdd") return R({ok:true,id:"test"});
+    if(a==="issueList") return real(b).then(function(r){ return r.json(); }).then(function(j){ return R({ok:!!j.ok,items:(j.items||[]).filter(function(x){ return x.by===TEST.name; })}); });
+    if(a==="submit"){ var P={}, h=0; String(b.text).split(/\r?\n/).forEach(function(l){ if(/^\d{4}-\d{2}-\d{2};/.test(l)){ var f=l.split(";"); P[f[1]]=1; h+=parseFloat(String(f[3]).replace(",","."))||0; } });
+      var L=testSim().filter(function(x){ return x.date!==b.date; }); L.unshift({id:"t"+Date.now(),date:b.date,who:TEST.name,group:b.group||"",status:"new",comment:"",people:Object.keys(P).length,hours:Math.round(h*100)/100,by:"",text:b.text}); localStorage.setItem("sim",JSON.stringify(L.slice(0,10))); testBar(); return R({ok:true,id:L[0].id}); }
+    if(a==="x.myReports"){ var d=new Date(Date.now()-21*864e5).toISOString().slice(0,10); return real({action:"list",from:d,to:"9999"}).then(function(r){ return r.json(); }).then(function(j){ var n=TEST.name.toLowerCase(), S=testSim(), I=(j.reports||[]).filter(function(r){ return r.status!=="deleted" && (String(r.who).toLowerCase()===n||String(r.sentBy).toLowerCase()===n) && !S.some(function(x){ return x.date===r.date; }); }).map(function(r){ return {id:r.id,date:r.date,group:r.group,who:r.who,status:r.status,comment:r.comment,people:r.people,hours:r.hours,by:r.actBy||""}; }); return R({ok:true,items:S.concat(I).sort(function(x,y){ return x.date<y.date?1:-1; }).slice(0,20)}); }); }
+    return R({ok:false,error:"Tryb testowy: akcja „"+a+"” jest zablokowana"}); }
+  var fetch = TEST ? testFetch : function(u,o){ return window.fetch(u,o); };
+  if(TEST){ window.addEventListener("error",function(e){ TERR.push(String(e.message)+" @"+(e.lineno||"")+":"+(e.colno||"")); testBar(); }); window.addEventListener("unhandledrejection",function(e){ TERR.push("Promise: "+String(e.reason&&e.reason.message||e.reason)); testBar(); });
+    localStorage.setItem("seavia-api",JSON.stringify({u:TEST.api.u})); localStorage.setItem("seavia-session",JSON.stringify({login:"test",pin:"test",name:TEST.name,role:TEST.role})); }
+  function testBar(){}
   // ---------- settings ----------
   var RECEIVER_PHONE = "48602253604"; // numer WhatsApp Dawida, format 48XXXXXXXXX (bez + i spacji)
   // foreman danej rotacji – wybierany automatycznie wg grupy (Team x A / Team x B)
@@ -467,7 +490,7 @@
   var QUICK_HOURS = [12, 10, 7, 5, 4.5, 4, 2.5, 1];
 
   var APP_VERSION = "11.12.2026 13:09";
-  var BUILD_V = 137;   // = version.json na serwerze; wyższa liczba tam = TL musi zaktualizować aplikację
+  var BUILD_V = 138;   // = version.json na serwerze; wyższa liczba tam = TL musi zaktualizować aplikację
   var BUILD_TS = 1797759251129;   // kiedy lista zadań w pliku była aktualna – starsza lista z linku jest ignorowana
   var DATA = JSON.parse(document.getElementById("app-data").textContent);
   var ROSTER_PLAN=[{"from": "2027-01-03", "note": "Krygier i Michalik -> rotacja A (Team 2 A)", "move": [["Krygier Marek", "Team 2 A", "Joiner"], ["Michalik Zbigniew", "Team 2 A", "Joiner"]]}, {"from": "2027-01-18", "note": "Bartosinski Robert - TL 1 B, ekipa Mosonia wraca z Team 3 B, dochodza Seligowski i Szczurek", "move": [["Bartosinski Robert", "Team 1 B", "Team Leader 1"], ["Umecki Wojciech", "Team 1 B", null], ["Kozaczków Marcel", "Team 1 B", null], ["Kotaś Igor", "Team 1 B", null], ["Januszek Łukasz", "Team 1 B", null], ["Czapiewski Patryk", "Team 1 B", null], ["Łączyński Krzysztof", "Team 1 B", null], ["Kocoł Marcin", "Team 1 B", null], ["Bryk Wojciech", "Team 1 B", null], ["Giese Rafał", "Team 1 B", null], ["Licbarski Czesław", "Team 1 B", null], ["Janowicz Stanisław", "Team 1 B", null], ["Jahnke Kamil", "Team 1 B", null], ["Seligowski Mariusz", "Team 1 B", "Joiner"], ["Szczurek Filip", "Team 1 B", "Insulation/Logistics"]]}];
@@ -532,7 +555,7 @@
 
   // ---------- photo store (IndexedDB) ----------
   var PH = { db:null, mem:{} };
-  PH.open = function(){ return new Promise(function(res){ try{ var rq=indexedDB.open("seavia-photos",1); rq.onupgradeneeded=function(){ rq.result.createObjectStore("p"); }; rq.onsuccess=function(){ PH.db=rq.result; res(); }; rq.onerror=function(){ res(); }; }catch(e){ res(); } }); };
+  PH.open = function(){ return new Promise(function(res){ try{ var rq=indexedDB.open(TEST?"seavia-photos-test":"seavia-photos",1); rq.onupgradeneeded=function(){ rq.result.createObjectStore("p"); }; rq.onsuccess=function(){ PH.db=rq.result; res(); }; rq.onerror=function(){ res(); }; }catch(e){ res(); } }); };
   PH.put = function(id, blob){ PH.mem[id]=blob; if(!PH.db) return Promise.resolve(); return new Promise(function(res){ try{ var tx=PH.db.transaction("p","readwrite"); tx.objectStore("p").put(blob,id); tx.oncomplete=res; tx.onerror=res; }catch(e){res();} }); };
   PH.get = function(id){ if(PH.mem[id]) return Promise.resolve(PH.mem[id]); if(!PH.db) return Promise.resolve(null); return new Promise(function(res){ try{ var rq=PH.db.transaction("p").objectStore("p").get(id); rq.onsuccess=function(){ if(rq.result) PH.mem[id]=rq.result; res(rq.result||null); }; rq.onerror=function(){res(null);}; }catch(e){res(null);} }); };
   PH.del = function(id){ delete PH.mem[id]; if(PH.db){ try{ PH.db.transaction("p","readwrite").objectStore("p").delete(id); }catch(e){} } };
@@ -1665,7 +1688,15 @@
     tmPost({action:"x.myReports"}).then(function(j){ MYR.busy=false; if(!j||!j.ok||!SESSION||SESSION.login!==who) return; MYR.at=Date.now(); try{ localStorage.setItem(MYK,JSON.stringify({who:who,at:MYR.at,items:j.items})); }catch(e){} myPaint(j.items,MYR.at); }).catch(function(){ MYR.busy=false; }); }
   document.addEventListener("visibilitychange",function(){ if(document.visibilityState==="visible") myLoad(false); });
   // powrót do panelu – tylko dla osób z kontem panelu (rola inna niż TL) albo zalogowanych w panelu na tym telefonie
-  function panelLink(){ var ok=!!(SESSION && SESSION.role && /^(admin|manager|boss|foreman)$/.test(SESSION.role)); if(!ok) try{ var m=JSON.parse(localStorage.getItem("seavia-manager-v1")||"null"); ok=!!(m&&m.api&&m.api.mk); }catch(e){} $("toPanel").style.display=ok?"inline-block":"none"; }
+  function panelLink(){ var ok=!!(SESSION && SESSION.role && /^(admin|manager|boss|foreman)$/.test(SESSION.role)); if(!ok) try{ var m=JSON.parse(localStorage.getItem("seavia-manager-v1")||"null"); ok=!!TEST||!!(m&&m.api&&m.api.mk); }catch(e){} $("toPanel").style.display=ok?"inline-block":"none"; }
+  // pasek trybu testowego
+  testBar=function(){ if(!TEST) return; var b=$("testBar"), S=testSim()[0]; b.style.display="block"; b.innerHTML=""; b.appendChild(el("div",{style:"font-weight:700"},"🧪 Tryb testowy jako "+TEST.name)); b.appendChild(el("div",{style:"font-size:13px;margin:2px 0 8px"},"Nic nie trafia do biura ani do Excela. Zadania i drzwi są prawdziwe, tylko do odczytu."));
+    var r=el("div",{style:"display:flex;gap:6px;flex-wrap:wrap"}), B=function(t,f){ var x=el("button",{type:"button",style:"width:auto;border:1px solid #7a5cc0;background:#fff;color:#4b2f91;border-radius:8px;padding:7px 10px;font:inherit;font-size:13px;font-weight:700"},t); x.addEventListener("click",f); r.appendChild(x); return x; };
+    if(S){ var st=function(s,c){ return function(){ var L=testSim(); L[0].status=s; L[0].comment=c; L[0].by="Dawid (test)"; localStorage.setItem("sim",JSON.stringify(L)); myLoad(true); toast("Udaję odpowiedź biura"); }; }; B("Udaj: zatwierdzony",st("ok","")); B("Udaj: do poprawy",st("fix","Test: popraw ilość przy pierwszym zadaniu")); B("Pokaż wysłany tekst",function(){ var p=$("testTxt"); p.style.display=p.style.display==="none"?"block":"none"; p.textContent=testSim()[0].text; }); }
+    B("⚑ Kopiuj opis błędu",function(){ var t=["BŁĄD W APLIKACJI TL (tryb testowy)","Co jest nie tak: ","","Wersja: "+BUILD_V+" · jako: "+TEST.name+" · grupa: "+grp.value+" · data raportu: "+$("date").value,"Ekran: "+innerWidth+"×"+innerHeight+" · "+navigator.userAgent,"Błędy skryptu: "+(TERR.length?TERR.slice(-5).join(" | "):"brak"),"Wpisy: "+JSON.stringify(state.entries).slice(0,3000)].join("\n"); navigator.clipboard.writeText(t).then(function(){ toast("Skopiowano – wklej do rozmowy i dopisz, co jest nie tak"); }).catch(function(){ toast("Nie udało się skopiować"); }); });
+    B("Wyczyść test",function(){ if(!confirm("Usunąć wszystkie wpisy testowe? Prawdziwe dane zostają.")) return; Object.keys(WLS).forEach(function(k){ if(k.indexOf("test:")===0) WLS.removeItem(k); }); try{ if(PH.db) PH.db.close(); indexedDB.deleteDatabase("seavia-photos-test"); }catch(e){} location.reload(); });
+    B("Zmień osobę",function(){ location.href="./manager.html#test"; }); b.appendChild(r); if(TERR.length) b.appendChild(el("div",{style:"color:#a32018;font-size:13px;font-weight:700;margin-top:6px"},"⚠ Błąd skryptu: "+TERR[TERR.length-1])); b.appendChild(el("pre",{id:"testTxt",style:"display:none;white-space:pre-wrap;word-break:break-word;font-size:11px;background:#fff;border-radius:8px;padding:8px;margin:8px 0 0;max-height:260px;overflow:auto"})); };
+  testBar();
   function applySession(){
     panelLink(); try{ myLoad(true); }catch(e){}
     document.body.classList.toggle("locked",!SESSION);
@@ -1724,7 +1755,7 @@
   var UPD_NEED=false;
   function verCheck(){ if(navigator.onLine===false) return; fetch("version.json?nc="+Date.now(),{cache:"no-store"}).then(function(r){ return r.ok?r.json():null; }).then(function(j){ if(!j||!(Number(j.v)>BUILD_V)) return; UPD_NEED=true; $("updBox").style.display="block"; }).catch(function(){}); }
   $("updBtn").addEventListener("click",function(){ this.disabled=true; this.textContent="Aktualizuję…"; try{ save(); }catch(e){}
-    var go=function(){ location.replace(location.pathname+"?u="+Date.now()); };
+    var go=function(){ location.replace(location.pathname+"?u="+Date.now()+(TEST?"&test=1":"")); };
     if(navigator.serviceWorker && navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(function(r){ return r && r.update(); }).catch(function(){}).then(function(){ setTimeout(go,600); }); else go(); });
   document.addEventListener("visibilitychange",function(){ if(!document.hidden) verCheck(); });
   setTimeout(verCheck,2500); setInterval(verCheck,30*60e3);
@@ -1757,15 +1788,15 @@
   }
   function pushIsOn(){ try{ return localStorage.getItem("seavia-push")==="1" && pushSupported() && Notification.permission==="granted"; }catch(e){ return false; } }
   function pushInfoTL(){ var g=SESSION?guessGroup(SESSION.name):""; return {group:g, rot:(g.match(/ ([AB])$/)||[])[1]||""}; }
-  function pushBoxTL(){ var b=$("pushBox"); if(!b) return; var on=!SESSION || pushIsOn(); var later=0; try{ later=Number(localStorage.getItem("seavia-push-later")||0); }catch(e){} b.style.display=(on||Date.now()<later)?"none":"block"; }
+  function pushBoxTL(){ if(TEST){ $("pushBox").style.display="none"; return; } var b=$("pushBox"); if(!b) return; var on=!SESSION || pushIsOn(); var later=0; try{ later=Number(localStorage.getItem("seavia-push-later")||0); }catch(e){} b.style.display=(on||Date.now()<later)?"none":"block"; }
   $("pushBtn").addEventListener("click",function(){ var b=this; b.disabled=true; b.textContent="Włączam…"; $("pushInfo").textContent="";
     pushEnable(tmPost,pushInfoTL(),false).then(function(){ toast("✓ Powiadomienia włączone"); pushLinkTL(); }).catch(function(e){ $("pushInfo").textContent=e.message||String(e); try{ localStorage.setItem("seavia-push-later",String(Date.now()+6*3600e3)); }catch(x){} }).then(function(){ b.disabled=false; b.textContent="Włącz powiadomienia"; }); });
-  function pushLinkTL(){ pushBoxTL(); var box=$("hdrSub"); if(!box||!SESSION) return; var old=$("pushLnk"); if(old) old.remove(); if(pushIsOn()) return;
+  function pushLinkTL(){ pushBoxTL(); var box=$("hdrSub"); if(!box||!SESSION||TEST) return; var old=$("pushLnk"); if(old) old.remove(); if(pushIsOn()) return;
     var a=el("a",{href:"#",id:"pushLnk",style:"color:#ffd166;margin-left:6px"},"🔔 włącz powiadomienia");
     a.addEventListener("click",function(ev){ ev.preventDefault(); a.textContent="🔔 włączam…"; pushEnable(tmPost,pushInfoTL(),false).then(function(){ toast("✓ Powiadomienia włączone"); pushLinkTL(); }).catch(function(e){ a.textContent="🔔 włącz powiadomienia"; alertBox(e.message||String(e)); }); });
     box.appendChild(document.createTextNode(" ")); box.appendChild(a); }
   function alertBox(m){ toast(m); }
-  function pushRefreshTL(){ if(SESSION && pushIsOn()) pushEnable(tmPost,pushInfoTL(),true).catch(function(){}); }
+  function pushRefreshTL(){ if(TEST) return; if(SESSION && pushIsOn()) pushEnable(tmPost,pushInfoTL(),true).catch(function(){}); }
 
   // ---------- zgłoszenia problemów ----------
   var issFiles=[];
