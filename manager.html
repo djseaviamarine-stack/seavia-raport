@@ -529,6 +529,15 @@
     <details id="rosterCard" style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">Zaplanowane i zapisane zmiany składu <span id="roCnt" class="muted" style="font-weight:400"></span></summary>
       <div class="muted" id="roInfo" style="margin:6px 0"></div><div style="overflow-x:auto"><table id="roTbl"></table></div></details>
   </section>
+  <section class="card" id="onCard"><h2>Nowe osoby – wdrożenie</h2>
+    <div id="onSum" style="font-weight:600;margin-bottom:6px"></div>
+    <div class="muted" style="margin-bottom:8px;font-size:13px">Osoby dodane do składu pojawiają się tu same. Kliknij pozycję, gdy jest załatwiona. Bilet zaznacza się sam, gdy wpiszesz lot w „Przyjazdy i zjazdy”. Panel pamięta tylko statusy, bez dokumentów i numerów.</div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"><button class="btn p adm" id="onNew" type="button" style="width:auto">+ Dodaj</button><button class="btn g" id="onCopy" type="button" style="width:auto">Kopiuj listę braków</button></div>
+    <div id="onForm" style="display:none;border:2px solid #2f6fb3;border-radius:12px;padding:12px;margin-bottom:10px;background:#f4f8fd"><label style="margin:0 0 8px">Nazwisko i imię – każda osoba w osobnej linii<textarea id="onNames" rows="3" placeholder="Nowak Jan" style="width:100%"></textarea></label>
+      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label style="margin:0">Start na projekcie<input type="date" id="onStart" style="width:auto;display:block;padding:9px 8px;border:1px solid #c9d3df;border-radius:10px;font:inherit;font-size:15px"></label><button class="btn p" id="onSave" type="button" style="width:auto">Zapisz</button><button class="btn g" id="onX" type="button" style="width:auto">Anuluj</button></div><div class="muted" style="font-size:13px;margin-top:6px">To tylko lista wdrożenia. Do składu dodajesz w „Obsada rotacji”.</div></div>
+    <div id="onBox"></div>
+    <details id="onDoneF" style="margin-top:10px;display:none"><summary style="cursor:pointer;font-weight:700" id="onDoneS"></summary><div id="onDone"></div></details>
+  </section>
   <section class="card lock"><h2>Plan rotacji <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">zmienia tylko administrator</span></h2>
     <div class="muted" id="rsInfo" style="margin-bottom:8px;font-weight:600"></div>
     <div style="overflow-x:auto"><table id="rsTbl"></table></div>
@@ -545,11 +554,7 @@
       <button class="btn p" id="trAdd" type="button" style="width:auto">Dodaj</button>
     </div>
     <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><button class="btn g adm" id="trAuto" type="button" style="width:auto">➕ Dodaj całą zmianę rotacji (najbliższa data zmiany)</button><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="trAll" style="width:auto"> pokaż też minione</label><span class="muted" id="trMsg"></span></div>
-    <table id="trTbl" style="margin-top:10px"></table>
-  </section>
-  <section class="card"><h2>Nowe osoby – S1 i ubezpieczenie w Norwegii</h2>
-    <div class="muted" style="margin-bottom:8px">Przyjazdy oznaczone jako „nowa osoba”. Zaznacz, gdy S1 i ubezpieczenie są zgłoszone – przypomnienie push (8:00) przychodzi, dopóki czegoś brakuje.</div>
-    <div id="trNewBox"></div>
+    <div style="overflow-x:auto"><table id="trTbl" style="margin-top:10px"></table></div>
   </section>
 </div>
 <div class="tab" id="tab-ctl">
@@ -1503,7 +1508,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
   // ---------- zmiany w składach ----------
   function applyRoster(){ GROUPS=rosterAt(DATA.groups, rosterToday()); }
   function loadRoster(){
-    apiCall({action:"rosterList"}).then(function(j){ localStorage.setItem("seavia-roster",JSON.stringify(j.items||[])); if(j.target) localStorage.setItem("seavia-crew-target",JSON.stringify(j.target)); applyRoster(); renderRoster(); })
+    apiCall({action:"rosterList"}).then(function(j){ localStorage.setItem("seavia-roster",JSON.stringify(j.items||[])); if(j.target) localStorage.setItem("seavia-crew-target",JSON.stringify(j.target)); applyRoster(); renderRoster(); if(TRV) onLoad(); })
       .catch(function(e){ $("roInfo").textContent="✗ "+(e.message||e); renderRoster(); });
   }
   function renderRoster(){
@@ -1664,9 +1669,10 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     var idle=(TASKS||[]).filter(function(t){ return t.status==="In progress" && last[t.id] && !/^T-[A-Z]+$/.test(t.id); }).map(function(t){ return {t:t,d:last[t.id],n:wdSince(last[t.id],T)}; }).filter(function(x){ return x.n>3; }).sort(function(a,b){ return a.n-b.n; });
     var trv=((TRV&&TRV.items)||[]).filter(function(x){ return x.date>=T && x.date<=addDays(T,7); }).sort(function(a,b){ return a.date<b.date?-1:1; });
     return {T:T,reps:reps,ppl:Object.keys(P).length,h:h,off:off,miss:miss,wait:wait,fix:fix,abs:abs,stop:stop,idle:idle,trv:trv,iss:(ISS||[]).filter(function(x){ return x.status!=="done"; }),late:new Date().getHours()>=19}; }
-  function renderToday2(){ var d=tdData(), q=[];
+  function onSoon(){ var T=rosterToday(), t10=addDays(T,10); return ONB?onList().filter(function(x){ return x.m.length&&x.o.start&&x.o.start>=T&&x.o.start<=t10; }):[]; }
+  function renderToday2(){ var d=tdData(), q=[], on=onSoon();
     if(d.off) q.push("🏖 dzień wolny"); else q.push(d.reps.length? plO(d.ppl)+" · "+fmtH(d.h)+" h" : "jeszcze bez raportu");
-    if(d.wait.length) q.push(d.wait.length+" do zatwierdzenia"); if(d.fix.length) q.push(d.fix.length+" do poprawy"); if(d.miss.length && d.late) q.push("⚠ brak raportu: "+d.miss.join(", ")); if(d.iss.length) q.push("zgłoszenia: "+d.iss.length);
+    if(d.wait.length) q.push(d.wait.length+" do zatwierdzenia"); if(d.fix.length) q.push(d.fix.length+" do poprawy"); if(d.miss.length && d.late) q.push("⚠ brak raportu: "+d.miss.join(", ")); if(d.iss.length) q.push("zgłoszenia: "+d.iss.length); if(on.length) q.push("nowi z brakami: "+on.length);
     $("tdSum").textContent=dmy(d.T).slice(0,5)+" · "+q.join(" · ");
     if(!$("tdFold").open) return;
     if(st.api && !TRV && !trLoading) trLoad();
@@ -1682,6 +1688,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     if(isAdmin() && MATS){ var mn=MATS.filter(function(m){ return m.status==="new"; }).length, ml=MATS.filter(mtLate).length; if(mn||ml) line("📦 Materiały: "+[mn?mn+" do zamówienia":"",ml?ml+" po terminie dostawy":""].filter(Boolean).join(", "),"Lista",function(){ goTab("mat"); }); }
     if(isAdmin() && PMN) PMN.filter(function(x){ return x.type==="note" && x.status==="open" && x.date && x.date<=d.T; }).slice(0,5).forEach(function(x){ line("📌 "+x.text.slice(0,120)+(x.date<d.T?" (termin "+dmy(x.date).slice(0,5)+")":""),"Notatki",function(){ goTab("pm"); },x.date<d.T?"#c0392b":""); });
     var an=Object.keys(d.abs); if(an.length) line("Nieobecni: "+an.map(function(n){ return n+" ("+d.abs[n]+")"; }).join(", "));
+    if(on.length) line("🧾 Nowi z brakami przed startem: "+on.map(function(x){ return x.o.name+" ("+x.m.length+")"; }).join(", "),"Otwórz",function(){ goTab("rot"); setTimeout(function(){ $("onCard").scrollIntoView({behavior:"smooth",block:"start"}); },200); });
     if(d.trv.length) line("✈ Podróże w 7 dni: "+d.trv.slice(0,8).map(function(x){ return dmy(x.date).slice(0,5)+" "+x.name+(x.type==="arr"?" (przyjazd)":" (zjazd)"); }).join(", ")+(d.trv.length>8?" i "+(d.trv.length-8)+" więcej":""),"Podróże",function(){ goTab("rot"); });
     if(d.idle.length){ line("🐌 Zadania w toku, przy których nikt nie pracował ponad 3 dni robocze: "+d.idle.length,"Postęp zadań",function(){ goTab("tasks"); });
       d.idle.slice(0,6).forEach(function(x){ var ir=el("div",{"class":"muted",style:"font-size:13px;padding:2px 0 2px 24px"}); ir.appendChild(tcBtn(x.t.id)); ir.appendChild(document.createTextNode(" "+(x.t.pl||x.t.name)+" · ostatnio "+dmy(x.d).slice(0,5)+(x.t.pct?" · "+x.t.pct+"%":""))); b.appendChild(ir); });
@@ -3217,6 +3224,32 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
   function applyPerm(){ document.body.classList.toggle("ro",isRO()); document.body.classList.toggle("nadm",!isAdmin()); $("tlvBtn").style.display=isAdmin()&&st.api?"":"none"; $("roBar").style.display=isRO()?"block":"none"; }
   function refreshMe(){ if(!st.api || !st.api.login) { applyPerm(); return; } apiCall({action:"ping"}).then(function(j){ if(!st.api) return; var ch=!!st.api.ro!==!!j.ro || st.api.role!==j.role; st.api.role=j.role; st.api.name=j.name; st.api.ro=!!j.ro; save(); if(ch) render(); else applyPerm(); }).catch(function(){}); }
   setTimeout(refreshMe,800); document.addEventListener("visibilitychange",function(){ if(document.visibilityState==="visible") refreshMe(); });
+  // ---------- v140: wdrożenie nowych osób ----------
+  var ONB=null, onBusy=false, ONI=[["umowa","Umowa"],["s1","S1"],["ins","Ubezpieczenie NO"],["bilet","Bilet"],["cert","Certyfikaty"],["team","Team"]];
+  function onAuto(){ var base={}, F={}; Object.keys(DATA.groups).forEach(function(g){ DATA.groups[g].forEach(function(p){ base[p.n]=1; }); });
+    rosterExtra().slice().sort(function(a,b){ return a.from<b.from?-1:a.from>b.from?1:0; }).forEach(function(x){ if(!base[x.name] && x.team && !F[x.name]) F[x.name]={name:x.name,set:{start:x.from}}; });
+    ((TRV&&TRV.items)||[]).forEach(function(t){ if(!t.isNew||t.type!=="arr"||t.date<addDays(rosterToday(),-14)) return; var o=F[t.name]||(F[t.name]={name:t.name,set:{start:t.date}}); if(t.s1) o.set.s1="1"; if(t.ins) o.set.ins="1"; });
+    return Object.keys(F).map(function(k){ return F[k]; }); }
+  function onLoad(){ if(!st.api||onBusy) return; onBusy=true; apiCall({action:"x.onbList"}).then(function(j){ ONB=j.items||[]; var have={}; ONB.forEach(function(o){ have[o.name.toLowerCase()]=1; }); var add=isAdmin()?onAuto().filter(function(x){ return !have[x.name.toLowerCase()]; }):[];
+      if(!add.length) return; add.forEach(function(x){ x.create=true; }); return apiCall({action:"x.onbSet",items:add}).then(function(q){ ONB=q.items; }); }).then(function(){ onBusy=false; onRender(); renderToday2(); }).catch(function(e){ onBusy=false; $("onSum").textContent="✗ "+(e.message||e); }); }
+  function onSet(items,msg){ return apiCall({action:"x.onbSet",items:items}).then(function(j){ ONB=j.items; onRender(); renderToday2(); if(msg) toast(msg); }).catch(function(e){ toast("✗ "+(e.message||e)); onRender(); throw e; }); }
+  // stan pozycji: ok, tekst na przycisku
+  function onState(o){ var R={}, lc=o.name.toLowerCase(), fl=((TRV&&TRV.items)||[]).filter(function(t){ return t.type==="arr"&&t.name.toLowerCase()===lc&&t.info&&(!o.start||t.date>=addDays(o.start,-7)); })[0], mv=rosterExtra().filter(function(x){ return x.name.toLowerCase()===lc; }).sort(function(a,b){ return a.from<b.from?-1:a.from>b.from?1:0; }).pop(), G=rosterAt(DATA.groups,o.start||rosterToday(),true), tm=mv?mv.team:""; if(!mv) Object.keys(G).forEach(function(g){ G[g].forEach(function(p){ if(p.n.toLowerCase()===lc) tm=g; }); });
+    R.umowa={ok:o.umowa==="podpisana",half:o.umowa==="wyslana",t:o.umowa==="podpisana"?"Umowa podpisana":o.umowa==="wyslana"?"Umowa wysłana":"Umowa"}; R.s1={ok:!!o.s1,t:"S1"}; R.ins={ok:!!o.ins,t:"Ubezpieczenie NO"}; R.bilet={ok:!!o.bilet||!!fl,auto:!!fl,t:fl?"Bilet: "+dmy(fl.date).slice(0,5)+" "+fl.info:"Bilet"}; R.cert={ok:!!o.cert,t:"Certyfikaty"}; var ht=tm&&!/^Bez teamu/.test(tm); R.team={ok:!!ht,auto:true,t:ht?tm:"Team do ustalenia"}; R.gone=!!mv&&!mv.team; return R; }
+  function onList(){ return (ONB||[]).filter(function(o){ return !o.off; }).map(function(o){ var s=onState(o), m=ONI.filter(function(i){ return !s[i[0]].ok; }); return {o:o,s:s,m:m}; }).filter(function(x){ return !x.s.gone; }).sort(function(a,b){ return (a.o.start||"9")<(b.o.start||"9")?-1:(a.o.start||"9")>(b.o.start||"9")?1:a.o.name.localeCompare(b.o.name,"pl"); }); }
+  function onRender(){ if(!ONB) return; var T=rosterToday(), L=onList(), W=L.filter(function(x){ return x.m.length; }), D=L.filter(function(x){ return !x.m.length; }), bx=$("onBox"), dn=$("onDone"), ad=isAdmin(); bx.innerHTML=""; dn.innerHTML="";
+    $("onSum").textContent=!L.length?"Brak nowych osób.":W.length?"Gotowych "+D.length+" z "+L.length+(W[0].o.start&&W[0].o.start>=T?" · najbliższy start "+ddmm(W[0].o.start):""):"✓ Wszyscy gotowi ("+L.length+")"; $("onCopy").style.display=W.length?"":"none";
+    $("onDoneF").style.display=D.length?"":"none"; $("onDoneS").textContent="Gotowi do wyjazdu ("+D.length+")";
+    var row=function(x,to){ var o=x.o, dd=o.start?Math.round((new Date(o.start)-new Date(T))/864e5):null, c=el("div",{"class":"onr",style:"border:1px solid "+(x.m.length&&dd!==null&&dd<=7?"#d9822b":"#d5dde6")+";border-radius:10px;padding:10px;margin-bottom:8px"}), h=el("div",{style:"display:flex;gap:8px;align-items:center;margin-bottom:8px"}); h.appendChild(el("b",{style:"flex:1"},o.name)); h.appendChild(el("span",{style:"font-size:13px;color:"+(x.m.length&&dd!==null&&dd<=7?"#a4530a":"#4c5968")},o.start?"start "+ddmm(o.start)+(dd>0?" · za "+dd+(dd===1?" dzień":" dni"):dd===0?" · dziś":" · już pracuje"):"bez daty"));
+      if(ad){ var q=el("button",{type:"button","class":"btn ghost",title:"Usuń z listy",style:"width:auto;margin:0;padding:3px 8px"},"✕"); q.addEventListener("click",function(){ if(q.textContent==="✕"){ q.textContent="usunąć z listy?"; setTimeout(function(){ q.textContent="✕"; },3000); return; } onSet([{name:o.name,set:{off:"1"}}],"Usunięto z listy wdrożenia").catch(function(){}); }); h.appendChild(q); } c.appendChild(h);
+      var g=el("div",{style:"display:flex;gap:6px;flex-wrap:wrap"}); ONI.forEach(function(i){ var k=i[0], z=x.s[k], can=ad&&!z.auto, b=el(can?"button":"span",can?{type:"button","data-k":k}:{"data-k":k}); b.textContent=(z.ok?"✓ ":z.half?"… ":"✗ ")+z.t; b.style.cssText="font:inherit;font-size:13px;line-height:1.2;padding:8px 10px;border-radius:9px;width:auto;border:1px solid "+(z.ok?"#8fc9a3;background:#e8f5ec;color:#1f6b3c":z.half?"#e3c069;background:#fff6dc;color:#7a5500":"#e8b4ae;background:#fff;color:#a32018")+(can?";cursor:pointer":"");
+        if(can) b.addEventListener("click",function(){ var v=k==="umowa"?(o.umowa===""?"wyslana":o.umowa==="wyslana"?"podpisana":""):(o[k]?"":"1"), st0={}; st0[k]=v; b.disabled=true; b.style.opacity=".5"; onSet([{name:o.name,set:st0}]).catch(function(){}); }); g.appendChild(b); }); c.appendChild(g);
+      if(ad||o.note){ var nt=el("input",{type:"text",placeholder:"Notatka",style:"width:100%;margin-top:8px;padding:6px 8px;font-size:13px"}); nt.value=o.note||""; nt.disabled=!ad; nt.addEventListener("change",function(){ onSet([{name:o.name,set:{note:nt.value.trim()}}],"Zapisano").catch(function(){}); }); c.appendChild(nt); } to.appendChild(c); };
+    W.forEach(function(x){ row(x,bx); }); D.forEach(function(x){ row(x,dn); }); }
+  $("onNew").addEventListener("click",function(){ $("onForm").style.display="block"; var n=rotNext(rosterToday()); if(!$("onStart").value) $("onStart").value=n?n.from:""; $("onNames").focus(); }); $("onX").addEventListener("click",function(){ $("onForm").style.display="none"; });
+  $("onSave").addEventListener("click",function(){ var N=$("onNames").value.split(/\n/).map(function(x){ return x.replace(/^\s*\d+[.)]\s*/,"").replace(/\s+/g," ").trim(); }).filter(function(x,i,a){ return x&&a.indexOf(x)===i; }), b=this; if(!N.length){ toast("Wpisz co najmniej jedną osobę"); return; } if(N.some(function(x){ return x.split(" ").length<2; })){ toast("Podaj nazwisko i imię"); return; }
+    b.disabled=true; onSet(N.map(function(n){ return {name:n,set:{start:$("onStart").value,off:""}}; }),"Dodano "+plO(N.length)).then(function(){ b.disabled=false; $("onNames").value=""; $("onForm").style.display="none"; }).catch(function(){ b.disabled=false; }); });
+  $("onCopy").addEventListener("click",function(){ var t="Nowe osoby – czego brakuje ("+ddmm(rosterToday())+")\n"+onList().filter(function(x){ return x.m.length; }).map(function(x){ return "• "+x.o.name+(x.o.start?" (start "+ddmm(x.o.start)+")":"")+": "+x.m.map(function(i){ return i[0]==="umowa"&&x.s.umowa.half?"umowa wysłana, czeka na podpis":i[0]==="s1"?"S1":i[1].charAt(0).toLowerCase()+i[1].slice(1); }).join(", "); }).join("\n"); navigator.clipboard.writeText(t).then(function(){ toast("Skopiowano"); }).catch(function(){ toast("Nie udało się skopiować"); }); });
   // ---------- v138: podgląd aplikacji TL (administrator) ----------
   function tlvOpen(){ if(!isAdmin()) return; var s=$("tlvWho"), G=rosterAt(DATA.groups||{},rosterToday()), last=""; try{ last=(JSON.parse(localStorage.getItem("seavia-test")||"{}")).name||""; }catch(e){} s.innerHTML="";
     Object.keys(G).forEach(function(g){ G[g].forEach(function(p){ var tl=/^Team Leader/i.test(p.p), fm=/^Foreman/i.test(p.p); if(tl||fm) s.appendChild(el("option",{value:p.n+"|"+(fm?"foreman":"tl")},p.n+" · "+(fm?"Foreman":g))); }); });
@@ -3285,7 +3318,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
   function rotFollow(){ var d=rosterToday(), c=rotPlan().filter(function(p){ return p.from<=d&&d<=p.to; }).pop(); if(!c || st.rotPer===c.from) return; st.rotPer=c.from; if(st.rot!==c.rot){ st.rot=c.rot; $("rot").value=c.rot; } save(); render(); }
   function peopleRot(){ var G=rosterAt(DATA.groups,rosterToday()), out={}; Object.keys(G).forEach(function(g){ G[g].forEach(function(p){ var r=g==="Management"?(MGMT_ROT[p.n]||""):(g.match(/ ([AB])$/)||[])[1]||""; out[p.n]=r; }); }); return out; }
   function trLoad(){ if(!st.api){ $("rsInfo").textContent="Zaloguj się do serwera"; return; } trLoading=true;
-    apiCall({action:"travelList"}).then(function(j){ TRV=j; trLoading=false; RSD=null; rotFollow(); renderToday2(); if(curTab==="rot") renderRot(); }).catch(function(e){ trLoading=false; $("rsInfo").textContent="✗ "+(e.message||e); }); }
+    apiCall({action:"travelList"}).then(function(j){ TRV=j; trLoading=false; RSD=null; rotFollow(); onLoad(); renderToday2(); if(curTab==="rot") renderRot(); }).catch(function(e){ trLoading=false; $("rsInfo").textContent="✗ "+(e.message||e); }); }
   function trSave(items,msg){ return apiCall({action:"travelSave",items:items}).then(function(){ if(msg) toast(msg); trLoad(); }).catch(function(e){ toast("✗ "+(e.message||e)); }); }
   function renderRot(){
     if(!TRV){ if(!trLoading) trLoad(); $("rsInfo").textContent="Wczytuję…"; return; }
@@ -3295,18 +3328,15 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     var items=(TRV.items||[]).slice().sort(function(a,b){ return a.date<b.date?-1:a.date>b.date?1:(a.type<b.type?1:-1); });
     var show=items.filter(function(t){ return $("trAll").checked || t.date>=isoAdd(today,-1); });
     var tt=$("trTbl"); tt.innerHTML=""; if(!show.length){ tt.innerHTML='<tr><td class="muted">Brak zaplanowanych podróży.</td></tr>'; }
-    else { tt.innerHTML="<tr><th>Data</th><th>Typ</th><th>Osoba</th><th>Rot.</th><th>Lot / uwagi</th><th>Nowa</th><th>S1</th><th>Ubezp. NO</th><th></th></tr>";
+    else { tt.innerHTML="<tr><th>Data</th><th>Typ</th><th>Osoba</th><th>Rot.</th><th>Lot / uwagi</th><th>Nowa</th><th></th></tr>";
       show.forEach(function(t){ var tr=el("tr");
         var di=el("input",{type:"date",style:"width:auto;padding:3px 6px"}); di.value=t.date; di.addEventListener("change",function(){ if(di.value){ t.date=di.value; trSave([t],"Zapisano"); } }); var td=el("td"); td.appendChild(di); tr.appendChild(td);
         tr.appendChild(el("td",null,t.type==="arr"?"🛬 przyjazd":"🛫 zjazd")); tr.appendChild(el("td",null,t.name)); tr.appendChild(el("td",null,t.rot||PR[t.name]||""));
         var ii=el("input",{style:"padding:3px 6px;min-width:140px"}); ii.value=t.info||""; ii.addEventListener("change",function(){ t.info=ii.value.trim(); trSave([t],"Zapisano"); }); td=el("td"); td.appendChild(ii); tr.appendChild(td);
-        ["isNew","s1","ins"].forEach(function(k){ var c=el("input",{type:"checkbox",style:"width:auto"}); c.checked=!!t[k]; if(k!=="isNew" && !t.isNew) c.disabled=true; c.addEventListener("change",function(){ t[k]=c.checked; trSave([t]); }); var x=el("td",{style:"text-align:center"}); x.appendChild(c); tr.appendChild(x); });
+        ["isNew"].forEach(function(k){ var c=el("input",{type:"checkbox",style:"width:auto"}); c.checked=!!t[k]; if(k!=="isNew" && !t.isNew) c.disabled=true; c.addEventListener("change",function(){ t[k]=c.checked; trSave([t]); }); var x=el("td",{style:"text-align:center"}); x.appendChild(c); tr.appendChild(x); });
         var del=el("button",{type:"button","class":"btn ghost",style:"width:auto;margin:0;padding:3px 8px"},"✕"); del.addEventListener("click",function(){ if(del.textContent==="✕"){ del.textContent="usuń?"; setTimeout(function(){ del.textContent="✕"; },3000); return; } apiCall({action:"travelDelete",id:t.id}).then(function(){ toast("Usunięto"); trLoad(); }).catch(function(e){ toast("✗ "+(e.message||e)); }); });
         td=el("td"); td.appendChild(del); tr.appendChild(td);
         if(t.date===today) tr.style.background="#eef6ff"; tt.appendChild(tr); }); lockRot(tt); }
-    var nb=$("trNewBox"); nb.innerHTML=""; var nw=items.filter(function(t){ return t.isNew && t.type==="arr" && t.date>=isoAdd(today,-14); });
-    if(!nw.length) nb.appendChild(el("div",{"class":"muted"},"Brak nowych osób w planie przyjazdów."));
-    nw.forEach(function(t){ var ok=t.s1&&t.ins; nb.appendChild(el("div",{style:"margin:3px 0;color:"+(ok?"#1f9d55":"#c0392b")},(ok?"✓ ":"✗ ")+t.name+" – przyjazd "+dmy(t.date)+" · S1: "+(t.s1?"tak":"BRAK")+" · ubezpieczenie NO: "+(t.ins?"tak":"BRAK"))); });
   }
   function renderPlan(){ var tb=$("rsTbl"), T=rosterToday(), P=RSD||rotPlan(); $("rsInfo").textContent=rotTxt(T)||"Brak planu – dodaj okresy rotacji."; $("rsSave").style.display=RSD?"":"none"; tb.innerHTML="";
     if(!P.length) return; var h=el("tr"); ["Rotacja","Przyjazd","Praca od","Praca do","Wyjazd","Dni",""].forEach(function(x){ h.appendChild(el("th",null,x)); }); tb.appendChild(h);
