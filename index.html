@@ -490,7 +490,7 @@
   var QUICK_HOURS = [12, 10, 7, 5, 4.5, 4, 2.5, 1];
 
   var APP_VERSION = "11.12.2026 13:09";
-  var BUILD_V = 140;   // = version.json na serwerze; wyższa liczba tam = TL musi zaktualizować aplikację
+  var BUILD_V = 141;   // = version.json na serwerze; wyższa liczba tam = TL musi zaktualizować aplikację
   var BUILD_TS = 1797759251129;   // kiedy lista zadań w pliku była aktualna – starsza lista z linku jest ignorowana
   var DATA = JSON.parse(document.getElementById("app-data").textContent);
   var ROSTER_PLAN=[{"from": "2027-01-03", "note": "Krygier i Michalik -> rotacja A (Team 2 A)", "move": [["Krygier Marek", "Team 2 A", "Joiner"], ["Michalik Zbigniew", "Team 2 A", "Joiner"]]}, {"from": "2027-01-18", "note": "Bartosinski Robert - TL 1 B, ekipa Mosonia wraca z Team 3 B, dochodza Seligowski i Szczurek", "move": [["Bartosinski Robert", "Team 1 B", "Team Leader 1"], ["Umecki Wojciech", "Team 1 B", null], ["Kozaczków Marcel", "Team 1 B", null], ["Kotaś Igor", "Team 1 B", null], ["Januszek Łukasz", "Team 1 B", null], ["Czapiewski Patryk", "Team 1 B", null], ["Łączyński Krzysztof", "Team 1 B", null], ["Kocoł Marcin", "Team 1 B", null], ["Bryk Wojciech", "Team 1 B", null], ["Giese Rafał", "Team 1 B", null], ["Licbarski Czesław", "Team 1 B", null], ["Janowicz Stanisław", "Team 1 B", null], ["Jahnke Kamil", "Team 1 B", null], ["Seligowski Mariusz", "Team 1 B", "Joiner"], ["Szczurek Filip", "Team 1 B", "Insulation/Logistics"]]}];
@@ -1045,7 +1045,7 @@
   function crewNoTL(){ return (crewMode()&&tla.checked)? crew().filter(function(p){ return !/^Team Leader/i.test(p.p); }) : crew(); }   // TL dostają T-LEA automatycznie – nie zaznaczamy ich hurtem
 
   // ---------- jeden raport za całą załogę (Przemek, 27–31.12) ----------
-  var CREW_G="Cała ekipa A", CREW_WHO=["Ogrodnik Przemysław","Przemysław Ogrodnik"], CREW_FROM="2026-12-27", CREW_TO="2027-01-01";   // załoga jest do 31.12; 01.01 = jeszcze można dosłać raport
+  var CREW_G="Cała ekipa A", CREW_WHO=["Ogrodnik Przemysław","Przemysław Ogrodnik","Kopal Mateusz","Mateusz Kopal"], CREW_FROM="2026-12-27", CREW_TO="2027-01-01";   // załoga jest do 31.12; 01.01 = jeszcze można dosłać raport
   function crewMode(){ if(!SESSION || CREW_WHO.indexOf(SESSION.name)<0) return false; var d=rosterToday(); return d>=CREW_FROM && d<=CREW_TO; }
   function crewBase(){ var g=rosterAt(DATA.groups, rosterToday()), o={}; Object.keys(g).forEach(function(k){ if(k!=="Management" && g[k].length) o[k]=g[k]; }); return o; }
   function crewApply(){
@@ -1764,9 +1764,10 @@
   // ---------- ta sama osoba w raporcie innego TL (sprawdzane przy wysyłaniu) ----------
   function dupCheck(){ if(!SESSION||!API||navigator.onLine===false) return;
     var d=$("date").value, mine={}; state.entries.forEach(function(e){ e.people.forEach(function(n){ mine[n]=1; }); });
-    tmPost({action:"x.dayPeople",date:d}).then(function(j){ var P=j.people||{}, hit=Object.keys(mine).filter(function(n){ var o=P[n]; return o && o.group!==grp.value && o.who!==rep.value; });
+    tmPost({action:"x.dayPeople",date:d}).then(function(j){ var P=j.people||{}, hit=Object.keys(mine).filter(function(n){ var o=P[n]; return o && o.who!==rep.value && (o.group!==grp.value || crewMode()); });
       if(!hit.length || !$("sheet").classList.contains("open")) return;
       var t="• Już w raporcie innego TL dziś: "+hit.map(function(n){ return n+" ("+P[n].who+(P[n].group?" · "+P[n].group:"")+")"; }).join(", ")+" → jeśli dziś pracowali u niego, usuń ich ze swoich wpisów albo w „Obecność” wybierz „Pracuje dziś u innego TL”. Godziny nie mogą być wpisane podwójnie.";
+      if(crewMode()){ var cw={}; hit.forEach(function(n){ cw[P[n].who]=(cw[P[n].who]||0)+1; }); t="• Ludzi z tego dnia zgłosił już: "+Object.keys(cw).map(function(k){ return k+" ("+cw[k]+" os.)"; }).join(", ")+". Uzgodnijcie, kto wysyła raport za ten dzień, bo godziny policzą się podwójnie."; }
       $("warnList").insertBefore(el("div",{style:"margin:4px 0;color:#c0392b;font-weight:600"},t),$("warnList").firstChild);
       if($("warnHead").textContent.indexOf("Nie można")<0) $("warnHead").textContent="Sprawdź przed wysłaniem";
       $("warnBox").style.display="block"; $("sendBox").style.display="none"; }).catch(function(){}); }

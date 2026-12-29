@@ -879,7 +879,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
     var b=$("board"); b.innerHTML="";
     var groups=Object.keys(GROUPS).filter(function(g){ return g==="Management" ? false : / (A|B)$/.test(g) ? g.slice(-1)===st.rot : true; });
     var fullG=reps.filter(function(r){ return /^Cała ekipa/.test(r.group||""); })[0]; if(fullG) groups=[fullG.group];   // jeden raport za całą załogę
-    $("crewLink").style.display=(st.api && /Ogrodnik/i.test(st.api.name||"") && today()<="2027-01-01")?"inline-block":"none";
+    $("crewLink").style.display=(st.api && /Ogrodnik|Kopal Mateusz|Mateusz Kopal/i.test(st.api.name||"") && today()<="2027-01-01")?"inline-block":"none";
     $("boardTitle").textContent="Status teamów · rotacja "+st.rot;
     groups.forEach(function(g){
       var rs=reps.filter(function(r){return r.group===g;});
@@ -3252,7 +3252,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
   $("onCopy").addEventListener("click",function(){ var t="Nowe osoby – czego brakuje ("+ddmm(rosterToday())+")\n"+onList().filter(function(x){ return x.m.length; }).map(function(x){ return "• "+x.o.name+(x.o.start?" (start "+ddmm(x.o.start)+")":"")+": "+x.m.map(function(i){ return i[0]==="umowa"&&x.s.umowa.half?"umowa wysłana, czeka na podpis":i[0]==="s1"?"S1":i[1].charAt(0).toLowerCase()+i[1].slice(1); }).join(", "); }).join("\n"); navigator.clipboard.writeText(t).then(function(){ toast("Skopiowano"); }).catch(function(){ toast("Nie udało się skopiować"); }); });
   // ---------- v138: podgląd aplikacji TL (administrator) ----------
   function tlvOpen(){ if(!isAdmin()) return; var s=$("tlvWho"), G=rosterAt(DATA.groups||{},rosterToday()), last=""; try{ last=(JSON.parse(localStorage.getItem("seavia-test")||"{}")).name||""; }catch(e){} s.innerHTML="";
-    Object.keys(G).forEach(function(g){ G[g].forEach(function(p){ var tl=/^Team Leader/i.test(p.p), fm=/^Foreman/i.test(p.p); if(tl||fm) s.appendChild(el("option",{value:p.n+"|"+(fm?"foreman":"tl")},p.n+" · "+(fm?"Foreman":g))); }); });
+    Object.keys(G).forEach(function(g){ G[g].forEach(function(p){ var tl=/^Team Leader/i.test(p.p), fm=/^Foreman/i.test(p.p), si=p.n==="Kopal Mateusz"; if(tl||fm||si) s.appendChild(el("option",{value:p.n+"|"+(fm?"foreman":si?"site":"tl")},p.n+" · "+(fm?"Foreman":si?"Site Administrator":g))); }); });
     Array.prototype.forEach.call(s.options,function(o){ if(o.value.split("|")[0]===last) s.value=o.value; }); $("tlvCard").style.display="block"; $("tlvCard").scrollIntoView({behavior:"smooth",block:"center"}); }
   $("tlvBtn").addEventListener("click",function(){ if($("tlvCard").style.display==="none") tlvOpen(); else $("tlvCard").style.display="none"; }); $("tlvX").addEventListener("click",function(){ $("tlvCard").style.display="none"; });
   $("tlvGo").addEventListener("click",function(){ var v=$("tlvWho").value.split("|"), old=""; try{ old=(JSON.parse(localStorage.getItem("seavia-test")||"{}")).name||""; }catch(e){}
