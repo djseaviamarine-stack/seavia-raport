@@ -490,7 +490,7 @@
   var QUICK_HOURS = [12, 10, 7, 5, 4.5, 4, 2.5, 1];
 
   var APP_VERSION = "11.12.2026 13:09";
-  var BUILD_V = 142;   // = version.json na serwerze; wyższa liczba tam = TL musi zaktualizować aplikację
+  var BUILD_V = 143;   // = version.json na serwerze; wyższa liczba tam = TL musi zaktualizować aplikację
   var BUILD_TS = 1797759251129;   // kiedy lista zadań w pliku była aktualna – starsza lista z linku jest ignorowana
   var DATA = JSON.parse(document.getElementById("app-data").textContent);
   var ROSTER_PLAN=[{"from": "2027-01-03", "note": "Krygier i Michalik -> rotacja A (Team 2 A)", "move": [["Krygier Marek", "Team 2 A", "Joiner"], ["Michalik Zbigniew", "Team 2 A", "Joiner"]]}, {"from": "2027-01-18", "note": "Bartosinski Robert - TL 1 B, ekipa Mosonia wraca z Team 3 B, dochodza Seligowski i Szczurek", "move": [["Bartosinski Robert", "Team 1 B", "Team Leader 1"], ["Umecki Wojciech", "Team 1 B", null], ["Kozaczków Marcel", "Team 1 B", null], ["Kotaś Igor", "Team 1 B", null], ["Januszek Łukasz", "Team 1 B", null], ["Czapiewski Patryk", "Team 1 B", null], ["Łączyński Krzysztof", "Team 1 B", null], ["Kocoł Marcin", "Team 1 B", null], ["Bryk Wojciech", "Team 1 B", null], ["Giese Rafał", "Team 1 B", null], ["Licbarski Czesław", "Team 1 B", null], ["Janowicz Stanisław", "Team 1 B", null], ["Jahnke Kamil", "Team 1 B", null], ["Seligowski Mariusz", "Team 1 B", "Joiner"], ["Szczurek Filip", "Team 1 B", "Insulation/Logistics"]]}];
@@ -512,6 +512,7 @@
   var API = null;
   try{ API = JSON.parse(localStorage.getItem("seavia-api")||"null"); }catch(e){}
   if(!API) try{ var _mg=JSON.parse(localStorage.getItem("seavia-manager-v1")||"null"); if(_mg&&_mg.api&&_mg.api.u) API={u:_mg.api.u}; }catch(e){}
+  if(!API) API={u:"https://script.google.com/macros/s/AKfycbxlVqhrnY7FF-OhsoRlJYXpl_slNnabiXe9DsQB92thE4OqDKF81e0r6nN2r86sHdm8/exec"};   // zwykły link (bez #cfg) też działa
   function applyCfg(str){
     var m=String(str||"").match(/[#&]cfg=([^&\s]*)/);
     if(!m) return false;
@@ -1689,7 +1690,8 @@
     tmPost({action:"x.myReports"}).then(function(j){ MYR.busy=false; if(!j||!j.ok||!SESSION||SESSION.login!==who) return; MYR.at=Date.now(); try{ localStorage.setItem(MYK,JSON.stringify({who:who,at:MYR.at,items:j.items})); }catch(e){} myPaint(j.items,MYR.at); }).catch(function(){ MYR.busy=false; }); }
   document.addEventListener("visibilitychange",function(){ if(document.visibilityState==="visible") myLoad(false); });
   // powrót do panelu – tylko dla osób z kontem panelu (rola inna niż TL) albo zalogowanych w panelu na tym telefonie
-  function panelLink(){ var ok=!!(SESSION && SESSION.role && /^(admin|manager|boss|foreman)$/.test(SESSION.role)); if(!ok) try{ var m=JSON.parse(localStorage.getItem("seavia-manager-v1")||"null"); ok=!!TEST||!!(m&&m.api&&m.api.mk); }catch(e){} $("toPanel").style.display=ok?"inline-block":"none"; }
+  function panelLink(){ var ok=!!(SESSION && SESSION.role && /^(admin|manager|boss|foreman)$/.test(SESSION.role)); if(!ok) try{ var m=JSON.parse(localStorage.getItem("seavia-manager-v1")||"null"); ok=!!TEST||!!(m&&m.api&&m.api.mk); }catch(e){} if(!ok && SESSION && SESSION.role==="site"){ ok=true; $("toPanel").href="./photos.html"; $("toPanel").textContent="← Zdjęcia progress"; } else { $("toPanel").href="./manager.html"; $("toPanel").textContent="← Panel managera"; }
+    $("toPanel").style.display=ok?"inline-block":"none"; }
   // pasek trybu testowego
   testBar=function(){ if(!TEST) return; var b=$("testBar"), S=testSim()[0]; b.style.display="block"; b.innerHTML=""; b.appendChild(el("div",{style:"font-weight:700"},"🧪 Tryb testowy jako "+TEST.name)); b.appendChild(el("div",{style:"font-size:13px;margin:2px 0 8px"},"Nic nie trafia do biura ani do Excela. Zadania i drzwi są prawdziwe, tylko do odczytu."));
     var r=el("div",{style:"display:flex;gap:6px;flex-wrap:wrap"}), B=function(t,f){ var x=el("button",{type:"button",style:"width:auto;border:1px solid #7a5cc0;background:#fff;color:#4b2f91;border-radius:8px;padding:7px 10px;font:inherit;font-size:13px;font-weight:700"},t); x.addEventListener("click",f); r.appendChild(x); return x; };

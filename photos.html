@@ -76,6 +76,7 @@
   </section>
 
   <div id="app" style="display:none">
+    <a id="crewBtn" href="./index.html" style="display:none;margin:0 0 12px;padding:14px;border-radius:12px;background:#14304f;color:#fff;font-weight:700;font-size:17px;text-align:center;text-decoration:none">📋 Raport dzienny za całą załogę →</a>
     <div class="tabs" id="tabs"><button data-t="ph" type="button">📷 Zdjęcia</button><button data-t="al" type="button">🧪 Alkomat</button><button data-t="ab" type="button">🚫 Nieobecności</button></div>
     <div id="t-al" style="display:none">
       <section class="card">
@@ -169,7 +170,7 @@
 
   // ---- logowanie ----
   function showLogin(){ $("loginCard").style.display="block"; $("app").style.display="none"; $("bar").style.display="none"; $("logoutBtn").style.display="none"; }
-  function showApp(){ $("loginCard").style.display="none"; $("app").style.display="block"; $("bar").style.display="block"; $("logoutBtn").style.display="block"; $("who").textContent=S.name+" · Norway Project"; render(); refreshQueue(); showTab(curTab); hrFlush(true); }
+  function showApp(){ $("loginCard").style.display="none"; $("app").style.display="block"; $("bar").style.display="block"; $("logoutBtn").style.display="block"; $("who").textContent=S.name+" · Norway Project"; $("crewBtn").style.display=/^(Kopal Mateusz|Mateusz Kopal)$/.test(S.name)&&today()<="2027-01-01"?"block":"none"; render(); refreshQueue(); showTab(curTab); hrFlush(true); }
   $("lgBtn").addEventListener("click",function(){
     var login=$("lg").value.trim().toLowerCase(), pin=$("pin").value.trim();
     if(!login||!pin){ $("lgErr").textContent="Wpisz login i PIN."; return; }
@@ -180,6 +181,8 @@
       S={login:login,pin:pin,name:j.name,role:j.role}; localStorage.setItem("seavia-photo-session",JSON.stringify(S)); $("lgErr").textContent=""; showApp();
     }).catch(function(){ $("lgErr").textContent="Brak połączenia z internetem."; });
   });
+  // raport za załogę: przejście bez drugiego logowania
+  $("crewBtn").addEventListener("click",function(){ try{ localStorage.setItem("seavia-session",JSON.stringify({login:S.login,pin:S.pin,name:S.name,role:S.role})); if(!localStorage.getItem("seavia-api")) localStorage.setItem("seavia-api",JSON.stringify({u:API})); }catch(e){} });
   $("logoutBtn").addEventListener("click",function(){ if(!confirm("Wylogować?")) return; S=null; localStorage.removeItem("seavia-photo-session"); showLogin(); });
 
   // ---- wybór ----
