@@ -1338,14 +1338,16 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
   }
   function taskTable(r){
     var by={}, order=[];
-    r.rows.forEach(function(x){ var k=x.task+(/toolbox/i.test(x.act)?" TB":""); if(!by[k]){ by[k]={task:x.task,tb:/toolbox/i.test(x.act),rows:[]}; order.push(k);} by[k].rows.push(x); });
+    r.rows.forEach(function(x){ var tb=/toolbox/i.test(x.act), k=x.task+(tb?" TB":x.task==="REQ"?" "+String(x.det||"").split(" – ")[0]:""); if(!by[k]){ by[k]={task:x.task,tb:tb,rows:[]}; order.push(k);} by[k].rows.push(x); });
     var t=el("table"), h=el("tr"); ["Zadanie","Projekt","Osoby","Godz."].forEach(function(s,i){ h.appendChild(el("th",i===3?{style:"text-align:right"}:null,s)); }); t.appendChild(h);
     order.forEach(function(k){
       var g=by[k], tr=el("tr"), td=el("td");
       td.appendChild(tcBtn(g.task)); td.appendChild(document.createTextNode(" "+(g.tb?"Toolbox talk":tName(g.task))));
       var x0=g.rows[0];
       var tq=task(g.task)||{}, qd=(!g.tb&&hasQty(r,g.task))? "zrobione "+fmtQ(dispQ(tq,qtyOf(r,g.task)))+" "+dispU(tq) : "";
-      var extra=[x0.status, x0.pct!==""?x0.pct+"%":"", qd, x0.det, x0.notes].filter(Boolean).join(" · ");
+      var ds=[]; g.rows.forEach(function(x){ if(x.det && ds.indexOf(x.det)<0) ds.push(x.det); });
+      var dt=ds.length>1? ds.map(function(d){ return g.rows.filter(function(x){ return x.det===d; }).map(function(x){ return x.emp.split(" ")[0]; }).join(", ")+": "+d; }).join(" | ") : ds[0];
+      var extra=[x0.status, x0.pct!==""?x0.pct+"%":"", qd, dt, x0.notes].filter(Boolean).join(" · ");
       if(extra) td.appendChild(el("div",{"class":"muted"},extra));
       if(!g.tb) photoThumbs(r.date,g.task,td);
       tr.appendChild(td); tr.appendChild(el("td",null,projOf(x0)));
@@ -2509,6 +2511,7 @@ var LANG="pl"; try{ LANG=localStorage.getItem("seavia-mgr-lang")||"pl"; }catch(e
         var b=el("button",{"class":"btn p",type:"button"},"Przypisz");
         b.addEventListener("click",function(){ var id=sel.value; if(!id){ toast("Wybierz zadanie"); return; }
           rows.forEach(function(x){ x.task=id; x.det=String(x.det||"").replace(/^PROŚBA:\s*/,""); if(!x.proj) x.proj=tProj(id)||""; });
+          r.rows.forEach(function(x){ if(x.task!=="REQ"||!/toolbox/i.test(x.act)) return; var w=r.rows.filter(function(y){ return y.emp===x.emp&&!/toolbox/i.test(y.act); }); if(w.some(function(y){ return y.task==="REQ"; })) return; var m=w.sort(function(a,b){ return b.h-a.h; })[0]; if(m){ x.task=m.task; if(!x.proj) x.proj=tProj(m.task)||""; } });
           r.req=(r.req||[]).filter(function(q){ return q.txt!==it.txt; }); r.edited=true; save(); pushEdit(r); render(); toast("Przypisano do "+id); });
         row.appendChild(sel); row.appendChild(b);
       } else {
