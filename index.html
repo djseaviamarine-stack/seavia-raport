@@ -521,7 +521,7 @@
   var QUICK_HOURS = [12, 10, 7, 5, 4.5, 4, 2.5, 1];
 
   var APP_VERSION = "11.12.2026 13:09";
-  var BUILD_V = 145;   // = version.json na serwerze; wyższa liczba tam = TL musi zaktualizować aplikację
+  var BUILD_V = 146;   // = version.json na serwerze; wyższa liczba tam = TL musi zaktualizować aplikację
   var BUILD_TS = 1797759251129;   // kiedy lista zadań w pliku była aktualna – starsza lista z linku jest ignorowana
   // składy, telefony i role są na serwerze – aplikacja pobiera je po zalogowaniu (w publicznych plikach nie ma danych osób)
   var BASE=null; try{ BASE=JSON.parse(WLS.getItem("seavia-base")||"null"); }catch(e){} if(!BASE||!BASE.groups) BASE=null;
@@ -1857,9 +1857,39 @@
     L.forEach(function(r){ var l=lab[r.status]||lab["new"], d=el("div",{style:"border-top:1px solid var(--line);padding:8px 0;font-size:14px"}), h=el("div",{style:"display:flex;gap:8px;flex-wrap:wrap;align-items:baseline"});
       h.appendChild(el("b",null,dm(r.date))); h.appendChild(el("span",{style:"color:"+l[1]+";font-weight:700"},l[0])); h.appendChild(el("span",{"class":"muted",style:"font-size:13px"},(r.group?r.group+" · ":"")+r.people+" os. · "+String(r.hours).replace(".",",")+" h"+(r.status!=="new"&&r.by?" · "+r.by:""))); d.appendChild(h);
       if(r.comment) d.appendChild(el("div",{style:"white-space:pre-wrap;margin-top:4px;padding:6px 9px;border-radius:8px;background:"+(r.status==="fix"?"#fdecea":"var(--chip)")},r.comment));
-      if(r.status==="fix") d.appendChild(el("div",{"class":"muted",style:"font-size:12px;margin-top:3px"},"Popraw wpisy z tego dnia i wyślij raport jeszcze raz."));
+      if(r.status==="fix"){ var fb=el("button",{type:"button","class":"btn primary fixOpen",style:"margin-top:8px;padding:11px;font-size:15px"},"Popraw ten raport"); fb.addEventListener("click",function(){ fixOpen(r,fb); }); d.appendChild(fb); }
       b.appendChild(d); });
     b.appendChild(el("div",{"class":"muted",style:"font-size:12px;margin-top:4px"},"Ostatnie 3 tygodnie · stan z "+new Date(at).toLocaleString("pl-PL",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}))); }
+  // ---------- v146: odesłany raport wraca do aplikacji wypełniony ----------
+  function fixParse(txt){ var R={E:[],abs:{},short:{},ppl:[],tb:false,who:"",date:""}, by={}, tb={}, inv={}, sh=Object.keys(SHORT_EN); Object.keys(ABS_EN).forEach(function(k){ inv[k]=1; });
+    var L=String(txt||"").split(/\r?\n/), rows=[];
+    L.forEach(function(l){ var m=l.match(/^#SEAVIA-LOG;v1;([^;]*);(\d{4}-\d{2}-\d{2})/); if(m){ R.who=m[1]; R.date=m[2]; return; }
+      if(!/^\d{4}-\d{2}-\d{2};/.test(l)) return; var f=l.split(";"), id=String(f[2]||"").toUpperCase(), h=numQ(f[3]); if(!f[1]||!(h>0)) { return; } if(id==="T-LEA"){ if(/toolbox/i.test(f[4]||"")) R.tb=true; return; } if(id==="T-ABS") return;
+      if(/toolbox/i.test(f[4]||"")){ R.tb=true; tb[f[1]]={id:id,h:h}; return; } rows.push({n:f[1],id:id,h:h,det:f[5]||"",no:f[6]||"",st:f[7]||"",pct:f[8]||""}); });
+    Object.keys(tb).forEach(function(n){ var mine=rows.filter(function(x){ return x.n===n; }), c=mine.filter(function(x){ return x.id===tb[n].id; }); if(!c.length) c=mine; c.sort(function(a,b){ return b.h-a.h; }); if(c[0]) c[0].h=r2(c[0].h+tb[n].h); else rows.push({n:n,id:tb[n].id,h:tb[n].h,det:"",no:"",st:"",pct:""}); });
+    rows.forEach(function(x){ var no=x.no; sh.forEach(function(k){ if(no.indexOf(SHORT_EN[k])>=0){ R.short[x.n]=k; no=no.replace(SHORT_EN[k],""); } });
+      no=no.replace(/EXTRA JOB/gi,"").replace(/Zdjęcia: \d+/g,"").replace(/^[\s·]+|[\s·]+$/g,"").replace(/\s+/g," ");
+      var dt=x.det, req="", doors=[], m=dt.match(/^Doors removed: ([^–]*?)(?: – (.*))?$/); if(m){ doors=m[1].split(",").map(function(q){ return q.trim(); }).filter(Boolean); dt=m[2]||""; }
+      if(x.id==="REQ"){ dt=dt.replace(/^PROŚBA:\s*/,""); var j=dt.indexOf(" – "); req=j>0?dt.slice(0,j):dt; dt=j>0?dt.slice(j+3):""; }
+      var k=[x.id,req,x.h,dt,no,x.st,x.pct,doors.join()].join("|"), e=by[k]; if(!e){ e=by[k]=mkEntry(x.id,req,x.h,[]); e.details=dt; e.notes=no; e.status=x.st; e.pct=x.pct; e.doors=doors; R.E.push(e); }
+      if(e.people.indexOf(x.n)<0) e.people.push(x.n); if(R.ppl.indexOf(x.n)<0) R.ppl.push(x.n); });
+    var first=function(id){ return R.E.filter(function(e){ return e.task===id; })[0]; };
+    L.forEach(function(l){ var f=l.split(";"), e; if(/^#QTY;/.test(l)){ e=first(f[1]); if(e) e.qty=numQ(f[2]); } else if(/^#MAT;/.test(l)){ e=first(f[1]); if(e) e.mat=(e.mat?e.mat+", ":"")+f.slice(2).join(";"); }
+      else if(/^#STOP;/.test(l)){ e=first(f[1]); if(e){ e.stopH=numQ(f[2])||0; e.stopR=f[4]||""; e.stopD=f[5]||""; } } else if(/^#ABS;/.test(l)){ R.abs[f[1]]=f.slice(2).join(";"); } });
+    return R; }
+  function fixOpen(r,btn){ if(!API||navigator.onLine===false){ toast("Potrzebny internet"); return; }
+    var same=state.date===r.date; if(state.entries.length&&!confirm((same?"Masz już w telefonie wpisy z tego dnia.":"Masz niewysłane wpisy z "+dmy(state.date)+".")+" Zastąpić je odesłanym raportem?")) return;
+    var t=btn.textContent; btn.disabled=true; btn.textContent="Wczytuję…";
+    tmPost({action:"x.repGet",id:r.id}).then(function(j){ btn.disabled=false; btn.textContent=t; if(!j||!j.ok) throw new Error(j&&j.error||"Błąd");
+      var R=fixParse(j.text); if(!R.E.length) throw new Error("Nie udało się odczytać raportu"); fixFill(r,R,j.photos||0); })
+    .catch(function(e){ btn.disabled=false; btn.textContent=t; toast("✗ "+(e.message||e)); }); }
+  function fixFill(r,R,ph){ state.entries.forEach(function(e){ (e.photos||[]).forEach(PH.del); }); UNDO=null; if(editIdx>=0) resetForm();
+    var g=r.group||grp.value, all=R.ppl.concat(Object.keys(R.abs)), have={}; if(!GROUPS[g]) GROUPS[g]=[]; GROUPS[g].forEach(function(p){ have[p.n]=1; });
+    all.forEach(function(n){ if(!have[n]){ have[n]=1; GROUPS[g].push({n:n,p:personRole(n)||"Joiner"}); } });
+    if(!Array.prototype.some.call(grp.options,function(o){ return o.value===g; })) grp.appendChild(el("option",{value:g},g)); grp.value=g; state.group=g;
+    if(R.who&&Array.prototype.some.call(rep.options,function(o){ return o.value===R.who; })){ rep.value=R.who; state.reporter=R.who; }
+    $("date").value=r.date; state.date=r.date; state.dSet=today(); tbd.checked=R.tb; state.entries=R.E; state.absent=R.abs; state.short=R.short; state.pabs={}; state.copied=null; formShow=false; save(); resetForm(); renderEntries(); $("myReps").open=false;
+    note("Raport z "+dmy(r.date)+" do poprawy."+(r.comment?" Uwaga: "+r.comment:"")+(ph?" Zdjęcia ("+ph+") zostają – nie dodawaj ich drugi raz.":"")+" Popraw i wyślij jeszcze raz."); setTimeout(function(){ scrollTo2($("entCard")); },80); }
   function myLoad(force){ if(!SESSION){ myPaint(null); return; } var sv=null, who=SESSION.login; try{ sv=JSON.parse(localStorage.getItem(MYK)); }catch(e){} if(sv&&sv.who===who) myPaint(sv.items,sv.at); else myPaint(null);
     if(!API || MYR.busy || navigator.onLine===false || (!force && Date.now()-MYR.at<60000)) return; MYR.busy=true;
     tmPost({action:"x.myReports"}).then(function(j){ MYR.busy=false; if(!j||!j.ok||!SESSION||SESSION.login!==who) return; MYR.at=Date.now(); try{ localStorage.setItem(MYK,JSON.stringify({who:who,at:MYR.at,items:j.items})); }catch(e){} myPaint(j.items,MYR.at); }).catch(function(){ MYR.busy=false; }); }
