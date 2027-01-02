@@ -521,7 +521,7 @@
   var QUICK_HOURS = [12, 10, 7, 5, 4.5, 4, 2.5, 1];
 
   var APP_VERSION = "11.12.2026 13:09";
-  var BUILD_V = 146;   // = version.json na serwerze; wyższa liczba tam = TL musi zaktualizować aplikację
+  var BUILD_V = 147;   // = version.json na serwerze; wyższa liczba tam = TL musi zaktualizować aplikację
   var BUILD_TS = 1797759251129;   // kiedy lista zadań w pliku była aktualna – starsza lista z linku jest ignorowana
   // składy, telefony i role są na serwerze – aplikacja pobiera je po zalogowaniu (w publicznych plikach nie ma danych osób)
   var BASE=null; try{ BASE=JSON.parse(WLS.getItem("seavia-base")||"null"); }catch(e){} if(!BASE||!BASE.groups) BASE=null;
@@ -1892,7 +1892,7 @@
     note("Raport z "+dmy(r.date)+" do poprawy."+(r.comment?" Uwaga: "+r.comment:"")+(ph?" Zdjęcia ("+ph+") zostają – nie dodawaj ich drugi raz.":"")+" Popraw i wyślij jeszcze raz."); setTimeout(function(){ scrollTo2($("entCard")); },80); }
   function myLoad(force){ if(!SESSION){ myPaint(null); return; } var sv=null, who=SESSION.login; try{ sv=JSON.parse(localStorage.getItem(MYK)); }catch(e){} if(sv&&sv.who===who) myPaint(sv.items,sv.at); else myPaint(null);
     if(!API || MYR.busy || navigator.onLine===false || (!force && Date.now()-MYR.at<60000)) return; MYR.busy=true;
-    tmPost({action:"x.myReports"}).then(function(j){ MYR.busy=false; if(!j||!j.ok||!SESSION||SESSION.login!==who) return; MYR.at=Date.now(); try{ localStorage.setItem(MYK,JSON.stringify({who:who,at:MYR.at,items:j.items})); }catch(e){} myPaint(j.items,MYR.at); }).catch(function(){ MYR.busy=false; }); }
+    tmPost({action:"x.myReports",v:BUILD_V,os:/iPhone|iPad|iPod/.test(navigator.userAgent)?"iPhone":/Android/.test(navigator.userAgent)?"Android":"komputer"}).then(function(j){ MYR.busy=false; if(!j||!j.ok||!SESSION||SESSION.login!==who) return; MYR.at=Date.now(); try{ localStorage.setItem(MYK,JSON.stringify({who:who,at:MYR.at,items:j.items})); }catch(e){} myPaint(j.items,MYR.at); }).catch(function(){ MYR.busy=false; }); }
   document.addEventListener("visibilitychange",function(){ if(document.visibilityState==="visible"){ myLoad(false); if(!state.entries.length) prevLoad(); } });
   // powrót do panelu – tylko dla osób z kontem panelu (rola inna niż TL) albo zalogowanych w panelu na tym telefonie
   function panelLink(){ var ok=!!(SESSION && SESSION.role && /^(admin|manager|boss|foreman)$/.test(SESSION.role)); if(!ok) try{ var m=JSON.parse(localStorage.getItem("seavia-manager-v1")||"null"); ok=!!TEST||!!(m&&m.api&&m.api.mk); }catch(e){} if(!ok && SESSION && SESSION.role==="site"){ ok=true; $("toPanel").href="./photos.html"; $("toPanel").textContent="← Zdjęcia progress"; } else { $("toPanel").href="./manager.html"; $("toPanel").textContent="← Panel managera"; }
